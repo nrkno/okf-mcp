@@ -10,16 +10,15 @@ import (
 
 	"github.com/nrkno/plattform-okf-mcp/internal/index"
 	"github.com/nrkno/plattform-okf-mcp/internal/parser"
-	"gopkg.in/yaml.v3"
 )
 
 // Severity classifies a validation finding.
 type Severity int
 
 const (
-	SeverityError       Severity = iota // Blocks conformity — E0, E1, E2, E3
-	SeverityWarning                     // Quality issue — W1, W2, W3, W4
-	SeverityNotification                // Informational — N1, N2, N3
+	SeverityError        Severity = iota // Blocks conformity — E0, E1, E2, E3
+	SeverityWarning                      // Quality issue — W1, W2, W3, W4
+	SeverityNotification                 // Informational — N1, N2, N3
 )
 
 // Finding is a single validation result.
@@ -71,7 +70,12 @@ func ValidateDoc(absPath string, knownTypes []string) ([]Finding, error) {
 			Message:  fmt.Sprintf("read error: %v", err),
 		}}, err
 	}
+	return ValidateDocContent(absPath, data, knownTypes)
+}
 
+// ValidateDocContent validates captured document bytes using the same rules as
+// ValidateDoc. The path is used only in findings; no filesystem reads occur.
+func ValidateDocContent(absPath string, data []byte, knownTypes []string) ([]Finding, error) {
 	content := string(data)
 
 	// I-15: parser.DetectFrontmatter is the single source of truth for
@@ -93,7 +97,7 @@ func ValidateDoc(absPath string, knownTypes []string) ([]Finding, error) {
 		Type        string   `yaml:"type"`
 		Tags        []string `yaml:"tags"`
 	}
-	if err := yaml.Unmarshal([]byte(fmInfo.YAMLBlock), &fm); err != nil {
+	if err := parser.DecodeFrontmatter(fmInfo.YAMLBlock, &fm); err != nil {
 		return []Finding{{
 			Code:     "E2",
 			Severity: SeverityError,
@@ -191,7 +195,12 @@ func ValidateReserved(absPath string, relPath string) ([]Finding, error) {
 			Message:  fmt.Sprintf("read error: %v", err),
 		}}, err
 	}
+	return ValidateReservedContent(absPath, relPath, data)
+}
 
+// ValidateReservedContent validates captured reserved-file bytes using the same
+// rules as ValidateReserved. It does not read either path from the filesystem.
+func ValidateReservedContent(absPath string, relPath string, data []byte) ([]Finding, error) {
 	content := string(data)
 	fmInfo := parser.DetectFrontmatter(content)
 
@@ -237,7 +246,7 @@ func validateLog(absPath, relPath string, fmInfo parser.FrontmatterInfo, content
 	var fm struct {
 		Type string `yaml:"type"`
 	}
-	if err := yaml.Unmarshal([]byte(fmInfo.YAMLBlock), &fm); err != nil {
+	if err := parser.DecodeFrontmatter(fmInfo.YAMLBlock, &fm); err != nil {
 		findings = append(findings, Finding{
 			Code:     "E3",
 			Severity: SeverityError,

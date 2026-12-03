@@ -12,6 +12,10 @@ The index is rebuilt on each call, so newly added or updated documents are refle
 
 For reusable agent methodology, install the [portable OKF authoring skill](docs/okf-authoring.md). It includes a formatting-focused assessment and synchronized direct reference material without requiring this source checkout after installation.
 
+For blocking local and CI checks, use the native [profile-driven validation command](docs/ci-validation.md). It validates the complete selected Markdown corpus and reports document, profile and graph violations through process exit codes, without an MCP client or agent.
+
+Reusable CI integrations are included: a [GitHub Action](action.yml) consumed with `uses: nrkno/okf-mcp@<full-commit>` and a [GitLab remote-include template](templates/validate-docs.yml). Both build pinned validator source and default to complete validation with `require-profile: 'true'`. Set that input to `'false'` for an intentional profile-free corpus. See the [integration guide](docs/ci-validation.md#reusable-github-action) for inputs, immutable pins and additive pipeline setup.
+
 ## Installation
 
 Build from source:
@@ -20,15 +24,15 @@ Build from source:
 go build ./cmd/okf-mcp
 ```
 
-Or install directly:
+Or install from the source checkout:
 
 ```sh
-go install github.com/nrkno/plattform-okf-mcp/cmd/okf-mcp@latest
+go install ./cmd/okf-mcp
 ```
 
 ## Pre-commit hook
 
-A git pre-commit hook is included in `.githooks/pre-commit`. It validates indexed OKF documents and reserved files on every commit. Native skill metadata without an OKF type is not indexed; index completeness, skipped document inventory and log currency still require artifact inspection.
+A git pre-commit hook is included in `.githooks/pre-commit`. It invokes `--validate` for every applicable check. Before enabling it, choose the intended documentation scope; the unmodified hook selects the working-directory tree. Add `--require-profile` when profile enforcement is mandatory, and use `--path` when unrelated Markdown files are outside the OKF corpus. See [CI Documentation Validation](docs/ci-validation.md) for migration and limits.
 
 Install the hook:
 
@@ -175,46 +179,63 @@ okf-mcp: WARN: docs/auth.md: missing description
 
 ## CLI flags
 
-Pass the four flags below on the command line. The optional repository `.okf-profile.yaml` configures relationships and graph constraints; see [Configuring an OKF Profile](docs/okf-profile.md) and the [format reference](docs/okf-profile-format.md).
+Pass flags on the command line. The repository `.okf-profile.yaml` configures document types, relationships and graph constraints for validation. It is optional for the MCP server. See [Configuring an OKF Profile](docs/okf-profile.md), the [format reference](docs/okf-profile-format.md) and [CI Documentation Validation](docs/ci-validation.md).
 
 ```
 okf-mcp [flags]
 
 Flags:
-  -validate         Validate document conformance and exit (no MCP server)
+  -validate         Validate documents, profile and graph, then exit
+  -validate-docs    Validate document conformance, then exit
+  -validate-profile Validate profile schema and rule references, then exit
+  -validate-graph   Validate graph prerequisites and relationships, then exit
   -path string      Path to validate (relative to cwd) (default ".")
   -enable-hidden    Traverse hidden directories (except .git, .hg, .svn)
   -profile string   Path to an .okf-profile.yaml file (auto-discovered by default)
+  -require-profile  Fail if no profile is available for validation
+  -format string    Validation output: text or json (default "text")
+  -timeout duration Validation deadline (default 30s)
 ```
 
-### `--validate`
+### Validation modes
 
-Runs OKF conformance validation against the bundle (or against a subdirectory if `--path` is set) and exits. Does not start the MCP server. Exit codes:
-
-- `0` — conformant (no errors).
-- `1` — at least one error-severity finding.
-- `2` — infrastructure failure (cannot read files, invalid path).
-
-This is the same check the pre-commit hook runs; useful for CI and for validating a single sub-bundle in isolation:
+`--validate` runs every applicable check in one native CLI invocation:
 
 ```sh
-okf-mcp --validate                # validate the whole tree
-okf-mcp --validate --path docs    # validate only the docs/ bundle
+okf-mcp --validate --path docs --profile .okf-profile.yaml --enable-hidden
+okf-mcp --validate --path docs --format json > okf-validation.json
 ```
+
+It inventories selected `.md` files before parsing and checks document/reserved-file conformance and profile-independent graph integrity. When a profile is available, it validates that profile strictly, derives canonical types and enforces endpoint/cardinality rules. An absent automatically discovered profile is disclosed through `profile_loaded`, `type_vocabulary_checked` and `checks_skipped`. Add `--require-profile` to fail when the profile is absent. Existing malformed profiles, explicit missing paths, operational failures and changing inputs never trigger a successful downgrade.
+
+For a narrower concern, select one of these mutually exclusive modes:
+
+| Flag | Checks |
+|---|---|
+| `--validate-docs` | Conformance of every selected document and reserved file; canonical types when a profile is available |
+| `--validate-profile` | Strict profile schema, canonical identifiers and rule references without scanning documents |
+| `--validate-graph` | Indexability, dangling links and orphan advisories; declared types, endpoint restrictions and cardinality when a profile is available |
+
+Complete, document-only and graph-only modes can run when the automatically discovered profile is absent. Profile-only mode, an explicit `--profile` path or `--require-profile` requires a profile. Existing malformed profiles still fail. Graph-only mode does not require titles, descriptions or tags; document/all modes do. Document warnings and required graph findings block success, while notifications and graph advisories remain informational.
+
+All validation modes exit `0` only when their applicable and required checks complete without blocking findings, `1` for violations and `2` when validation could not complete. The default text report goes to stderr; `--format json` produces a versioned report with its `mode` on stdout. `--timeout` defaults to `30s` and accepts positive durations.
+
+**Migration:** `--validate` now means every applicable check. Existing callers that need document-only checks should select `--validate-docs`; this mode still validates formerly omitted files and makes document warnings blocking. Add `--require-profile` for mandatory profile enforcement. The included pre-commit hook calls `--validate`. See [CI Documentation Validation](docs/ci-validation.md) for scope, failure semantics and reusable integrations. Passing establishes selected structural checks, not semantic satisfaction or merge-protection settings.
 
 ### `--path string`
 
-Relative path of the directory to validate. Defaults to `.` (the cwd). Composes with `--validate`:
+Path of the directory to validate, relative to cwd by default. Defaults to `.` (the cwd). Applies to validation modes that scan documents; profile-only validation needs no corpus scan.
 
 ```sh
 okf-mcp --validate --path docs
+okf-mcp --validate-docs --path docs
 ```
 
-When running as an MCP server, the working directory itself is the scan root — `--path` only affects `--validate`.
+The selected directory must stay within cwd, which remains the root for reported paths and root-relative Markdown links. Include all required graph concepts in the selected directory. When running as an MCP server, the working directory itself is the scan root; `--path` does not change it.
 
 ### `--enable-hidden`
 
-The scanner skips hidden directories by default — any directory whose name starts with `.` (e.g. `.git`, `.opencode`) is invisible to the index. `--enable-hidden` opts in to traversing those directories. The flag composes with both modes:
+The scanner skips hidden directories by default — any directory whose name starts with `.` (e.g. `.git`, `.opencode`) is invisible to the index. `--enable-hidden` opts in to traversing those directories. The flag composes with the server and all validation modes that scan documents:
 
 ```sh
 # Serve a multi-bundle repo where one bundle lives in .opencode/architecture/
@@ -305,43 +326,19 @@ Finds the best-matching document for a topic query and returns its full content 
 
 ### `validate_doc`
 
-Validates OKF-conformant documents against the frontmatter schema and reports errors, warnings, and notifications. Can validate a single file or the entire bundle.
+Runs every applicable structural check through MCP by default (`type: all`). Select `type: doc` for document-only validation, or `profile` or `graph` for those concerns. `docs` remains an accepted alias for `doc`. Single-file `file_path` and additional `known_types` restrictions require explicit `type: doc` or `type: docs`; use `path` for a corpus directory. Other inputs include `profile`, `require_profile`, `enable_hidden` and `timeout`.
 
-**Parameters:**
+The result includes JSON text and `structuredContent`, with `status: passed|violations|incomplete`, `complete`, executed/skipped checks, profile state, findings and counts. **`isError` is true when validation finds blocking violations or cannot complete.** Document warnings block doc/all validation; a zero error count alone is insufficient.
 
-| Param | Type | Required | Default | Description |
-|-------|------|----------|---------|-------------|
-| `file_path` | string | no | — | Relative path of a single file to validate. If omitted, validates the entire bundle. |
-| `known_types` | string[] | no | — | List of known OKF type values (used to flag unknown types as W3). |
-
-**Response fields:**
-
-| Field | Type | Description |
-|-------|------|-------------|
-| `summary.files` | int | Total files checked |
-| `summary.errors` | int | Count of error-severity findings |
-| `summary.warnings` | int | Count of warning-severity findings |
-| `summary.notifications` | int | Count of notification-severity findings |
-| `findings` | array | Validation findings, each with `code`, `severity`, `file`, `line`, `message` |
-
-**Example response:**
-
-```json
-{
-  "summary": {"files": 6, "errors": 0, "warnings": 1, "notifications": 0},
-  "findings": [
-    {
-      "code": "W1",
-      "severity": "warning",
-      "file": "docs/architecture.md",
-      "line": 0,
-      "message": "missing title"
-    }
-  ]
-}
+```text
+validate_doc(path="docs")
+validate_doc(type="doc", path="docs")
+validate_doc(type="doc", file_path="docs/index.md")
+validate_doc(type="doc", path="docs", known_types=["anchor", "requirement"])
+validate_doc(path="docs", require_profile=true)
 ```
 
-A conformant bundle returns `summary.errors == 0`. The same check is available non-interactively as `okf-mcp --validate` (see [CLI flags](#cli-flags)).
+When an optional profile is absent, all/graph validation adds a nonblocking `PROFILE_MISSING` warning that identifies the skipped profile checks and points to `type: doc` for intentional document-only work. That warning alone leaves `status: passed` and `isError: false`; explicit doc/docs selection omits this warning. `checks_skipped` still discloses unavailable rules. Explicit missing paths and existing invalid profiles fail. A loaded profile supplies canonical types, which `known_types` can further restrict. See the [complete tool reference](docs/tools.md#validate_doc) and [CLI/CI validation contract](docs/ci-validation.md).
 
 ---
 

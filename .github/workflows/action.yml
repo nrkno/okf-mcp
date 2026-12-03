@@ -1,0 +1,189 @@
+name: Action
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  validate-repository-docs:
+    name: Repository documentation
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+        with:
+          persist-credentials: false
+
+      - name: Validate the repository documentation and profile
+        uses: ./
+        with:
+          mode: all
+          path: docs
+          require-profile: 'true'
+          enable-hidden: 'true'
+
+  validate-action:
+    name: Packaged action success and failure
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+        with:
+          persist-credentials: false
+
+      - name: Create an isolated documentation fixture
+        shell: bash
+        run: |
+          mkdir -p .action-fixture/docs
+          cat > .action-fixture/.okf-profile.yaml <<'YAML'
+          name: action-check
+          version: '1.0'
+          concept_types:
+            - name: anchor
+            - name: requirement
+          relationships:
+            - name: derived-from
+              heading_aliases: [Derived from]
+              inverse: derives
+              allowed_source_types: [requirement]
+              allowed_target_types: [anchor]
+          invariants:
+            - id: requirement-source
+              source_type: requirement
+              relationship: derived-from
+              direction: outgoing
+              min: 1
+              max: 1
+              severity: warning
+          YAML
+          printf '# Documentation\n' > .action-fixture/docs/index.md
+          printf '%s\n' '---' 'type: Log' '---' '# Changes' > .action-fixture/docs/log.md
+          cat > .action-fixture/docs/anchor.md <<'MARKDOWN'
+          ---
+          type: anchor
+          title: Reliable requests
+          description: Requests should remain reliable
+          tags: [reliability, requests]
+          ---
+          # Reliable requests
+          MARKDOWN
+          cat > .action-fixture/docs/requirement.md <<'MARKDOWN'
+          ---
+          type: requirement
+          title: Bound retries
+          description: Bound the number of request retries
+          tags: [reliability, requests]
+          ---
+          # Bound retries
+
+          ## Derived from
+
+          [Source](/docs/anchor.md)
+          MARKDOWN
+
+      - name: Clean corpus passes
+        id: clean
+        uses: ./
+        with:
+          working-directory: .action-fixture
+          path: docs
+
+      - name: Remove an obligatory relationship
+        shell: bash
+        run: sed -i '/\[Source\]/d' .action-fixture/docs/requirement.md
+
+      - name: Violating corpus fails
+        id: violation
+        continue-on-error: true
+        uses: ./
+        with:
+          working-directory: .action-fixture
+          path: docs
+
+      - name: Verify the action propagated the failure
+        shell: bash
+        env:
+          CLEAN_EXIT: ${{ steps.clean.outputs.exit-code }}
+          VIOLATION_OUTCOME: ${{ steps.violation.outcome }}
+          VIOLATION_EXIT: ${{ steps.violation.outputs.exit-code }}
+        run: |
+          test "$CLEAN_EXIT" = 0
+          test "$VIOLATION_OUTCOME" = failure
+          test "$VIOLATION_EXIT" = 1
+          printf '\n[Source](/docs/anchor.md)\n' >> .action-fixture/docs/requirement.md
+
+      - name: Corrected corpus passes
+        id: corrected
+        uses: ./
+        with:
+          working-directory: .action-fixture
+          path: docs
+
+      - name: Verify successful correction
+        shell: bash
+        env:
+          CORRECTED_EXIT: ${{ steps.corrected.outputs.exit-code }}
+        run: test "$CORRECTED_EXIT" = 0
+
+      - name: Remove the optional profile
+        shell: bash
+        run: rm .action-fixture/.okf-profile.yaml
+
+      - name: CI requires a profile by default
+        id: missing_profile
+        continue-on-error: true
+        uses: ./
+        with:
+          working-directory: .action-fixture
+          path: docs
+
+      - name: Verify missing required profile fails
+        shell: bash
+        env:
+          PROFILE_OUTCOME: ${{ steps.missing_profile.outcome }}
+          PROFILE_EXIT: ${{ steps.missing_profile.outputs.exit-code }}
+        run: |
+          test "$PROFILE_OUTCOME" = failure
+          test "$PROFILE_EXIT" = 2
+
+      - name: Applicable checks pass without a profile
+        id: optional_profile
+        uses: ./
+        with:
+          working-directory: .action-fixture
+          path: docs
+          require-profile: 'false'
+
+      - name: Remove the link target
+        shell: bash
+        run: rm .action-fixture/docs/anchor.md
+
+      - name: Profile-free dangling references fail
+        id: profile_free_violation
+        continue-on-error: true
+        uses: ./
+        with:
+          working-directory: .action-fixture
+          path: docs
+          require-profile: 'false'
+
+      - name: Verify profile-free graph enforcement
+        shell: bash
+        env:
+          OPTIONAL_EXIT: ${{ steps.optional_profile.outputs.exit-code }}
+          DANGLING_OUTCOME: ${{ steps.profile_free_violation.outcome }}
+          DANGLING_EXIT: ${{ steps.profile_free_violation.outputs.exit-code }}
+        run: |
+          test "$OPTIONAL_EXIT" = 0
+          test "$DANGLING_OUTCOME" = failure
+          test "$DANGLING_EXIT" = 1
+
+      - name: Remove the test fixture
+        if: always()
+        shell: bash
+        run: rm -rf -- .action-fixture

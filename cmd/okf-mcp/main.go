@@ -9,10 +9,12 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
 
+	"github.com/nrkno/plattform-okf-mcp/internal/checker"
 	"github.com/nrkno/plattform-okf-mcp/internal/graph"
 	"github.com/nrkno/plattform-okf-mcp/internal/index"
 	"github.com/nrkno/plattform-okf-mcp/internal/logparser"
@@ -20,7 +22,6 @@ import (
 	"github.com/nrkno/plattform-okf-mcp/internal/parser"
 	"github.com/nrkno/plattform-okf-mcp/internal/profile"
 	"github.com/nrkno/plattform-okf-mcp/internal/scanner"
-	"github.com/nrkno/plattform-okf-mcp/internal/validator"
 )
 
 // idx is the shared index. Wave 5 tests reassign and restore this variable
@@ -50,17 +51,6 @@ var (
 			mcp.Description(`Tag filter mode: "and" (all tags must match, default) or "or" (any tag matches)`),
 		),
 	)
-)
-
-// validateDocTool validates document conformance.
-var validateDocTool = mcp.NewTool("validate_doc",
-	mcp.WithDescription("Validate document conformance and report errors, warnings, and notifications"),
-	mcp.WithString("file_path",
-		mcp.Description("Optional: relative path of a single file to validate. If omitted, validates entire bundle."),
-	),
-	mcp.WithArray("known_types",
-		mcp.Description("Optional: list of known type values for W3 warnings"),
-	),
 )
 
 // getIndexTool returns the bundle tree structure.
@@ -310,115 +300,6 @@ func getDocHandler(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToolRes
 		return mcp.NewToolResultError("failed to marshal doc response: " + err.Error()), nil
 	}
 	return mcp.NewToolResultText(string(out)), nil
-}
-
-// severityLabel maps a validator severity to a human-readable string.
-func severityLabel(s validator.Severity) string {
-	switch s {
-	case validator.SeverityError:
-		return "error"
-	case validator.SeverityWarning:
-		return "warning"
-	case validator.SeverityNotification:
-		return "notification"
-	default:
-		return "unknown"
-	}
-}
-
-// validateDocHandler validates a single file or the entire bundle.
-func validateDocHandler(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	args := req.GetArguments()
-	filePath, _ := args["file_path"].(string)
-
-	if err := idx.Rebuild(); err != nil {
-		return mcp.NewToolResultError(err.Error()), nil
-	}
-
-	var result validator.Result
-	if filePath == "" {
-		result = validator.ValidateBundle(idx)
-	} else {
-		absPath := filepath.Join(idx.Dir(), filePath)
-		knownTypes := defaultKnownTypes()
-		if rawKT, ok := args["known_types"]; ok && rawKT != nil {
-			if arr, ok := rawKT.([]interface{}); ok {
-				knownTypes = make([]string, 0, len(arr))
-				for _, v := range arr {
-					if s, ok := v.(string); ok {
-						knownTypes = append(knownTypes, s)
-					}
-				}
-			}
-		}
-		if reservedBasename(filepath.Base(filePath)) {
-			fs, err := validator.ValidateReserved(absPath, filePath)
-			if err != nil {
-				return mcp.NewToolResultError(err.Error()), nil
-			}
-			result = validator.Result{Findings: fs, Summary: buildSummary(fs, 1)}
-		} else {
-			fs, err := validator.ValidateDoc(absPath, knownTypes)
-			if err != nil {
-				return mcp.NewToolResultError(err.Error()), nil
-			}
-			result = validator.Result{Findings: fs, Summary: buildSummary(fs, 1)}
-		}
-	}
-
-	type findingJSON struct {
-		Code     string `json:"code"`
-		Severity string `json:"severity"`
-		File     string `json:"file"`
-		Line     int    `json:"line,omitempty"`
-		Message  string `json:"message"`
-	}
-	type validateResponse struct {
-		Summary  validator.Summary `json:"summary"`
-		Findings []findingJSON     `json:"findings"`
-	}
-
-	findings := make([]findingJSON, len(result.Findings))
-	for i, f := range result.Findings {
-		findings[i] = findingJSON{
-			Code:     f.Code,
-			Severity: severityLabel(f.Severity),
-			File:     f.File,
-			Line:     f.Line,
-			Message:  f.Message,
-		}
-	}
-	out, err := json.Marshal(validateResponse{Summary: result.Summary, Findings: findings})
-	if err != nil {
-		return mcp.NewToolResultError("failed to marshal validation result: " + err.Error()), nil
-	}
-	return mcp.NewToolResultText(string(out)), nil
-}
-
-// buildSummary computes a Summary from a finding slice.
-func buildSummary(findings []validator.Finding, files int) validator.Summary {
-	s := validator.Summary{Files: files}
-	for _, f := range findings {
-		switch f.Severity {
-		case validator.SeverityError:
-			s.Errors++
-		case validator.SeverityWarning:
-			s.Warnings++
-		case validator.SeverityNotification:
-			s.Notifications++
-		}
-	}
-	return s
-}
-
-// reservedBasename reports whether the basename marks a reserved file.
-func reservedBasename(name string) bool {
-	return name == "index.md" || name == "log.md"
-}
-
-// defaultKnownTypes returns the standard OKF type vocabulary.
-func defaultKnownTypes() []string {
-	return []string{"Architecture", "Playbook", "Configuration", "API Reference", "Metrics Reference", "Log"}
 }
 
 // getIndexHandler returns the bundle tree or a subtree.
@@ -1128,16 +1009,55 @@ func logProfileLoaded(prof *profile.Profile, src profileSource) {
 }
 
 func main() {
-	validateFlag := flag.Bool("validate", false, "Validate document conformance and exit (no MCP server)")
-	validatePath := flag.String("path", ".", "Path to validate (relative to cwd)")
+	validateFlag := flag.Bool("validate", false, "Run all applicable document and graph checks, using a profile when available")
+	validateDocs := flag.Bool("validate-docs", false, "Validate document conformance only, using profile types when available")
+	validateProfile := flag.Bool("validate-profile", false, "Validate profile schema and rule references only")
+	validateGraph := flag.Bool("validate-graph", false, "Validate graph integrity, using profile rules when available")
+	requireProfile := flag.Bool("require-profile", false, "Require a valid profile; never skip profile-dependent checks when absent")
+	validatePath := flag.String("path", ".", "Validation corpus directory within cwd (graph links remain relative to cwd)")
 	enableHidden := flag.Bool("enable-hidden", false, "Traverse hidden directories (except .git, .hg, .svn)")
 	profileFlag := flag.String("profile", "", "Path to an OKF relationship profile YAML file")
+	format := flag.String("format", "text", "Validation report format: text (stderr) or json (stdout)")
+	timeout := flag.Duration("timeout", 30*time.Second, "Maximum validation duration (positive duration)")
 	flag.Parse()
 
 	cwd, err := os.Getwd()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "okf-mcp: failed to get working directory: %v\n", err)
-		os.Exit(1)
+		os.Exit(2)
+	}
+
+	modes := []struct {
+		selected bool
+		mode     checker.Mode
+	}{
+		{*validateFlag, checker.All}, {*validateDocs, checker.Documents},
+		{*validateProfile, checker.Profile}, {*validateGraph, checker.Graph},
+	}
+	count := 0
+	opts := checker.Options{Root: cwd, Path: *validatePath, Profile: *profileFlag, EnableHidden: *enableHidden, RequireProfile: *requireProfile}
+	for _, mode := range modes {
+		if mode.selected {
+			count++
+			opts.Mode = mode.mode
+		}
+	}
+	if count > 1 || flag.NArg() != 0 {
+		r := checker.Incomplete(opts, fmt.Errorf("select exactly one validation mode and no positional arguments"))
+		os.Exit(writeValidationReport(r, *format, os.Stdout, os.Stderr))
+	}
+	if count == 1 {
+		os.Exit(runValidation(opts, *format, *timeout, os.Stdout, os.Stderr))
+	}
+	var validationOption bool
+	flag.Visit(func(f *flag.Flag) {
+		if f.Name == "path" || f.Name == "format" || f.Name == "timeout" || f.Name == "require-profile" {
+			validationOption = true
+		}
+	})
+	if validationOption {
+		fmt.Fprintln(os.Stderr, "okf-mcp: --path, --format, --timeout and --require-profile require a validation mode")
+		os.Exit(2)
 	}
 
 	// Profile loading order: explicit flag → auto-discovered .okf-profile.yaml
@@ -1151,14 +1071,10 @@ func main() {
 	}
 	logProfileLoaded(prof, profileSource)
 
-	if *validateFlag {
-		runValidate(*validatePath, *enableHidden)
-		return
-	}
-
 	fmt.Fprintf(os.Stderr, "okf-mcp: serving %s\n", cwd)
 
 	idx = index.New(cwd, scanner.ScanOptions{EnableHidden: *enableHidden}, prof)
+	validationProfilePath = *profileFlag
 
 	s := server.NewMCPServer("okf-mcp", "1.0.0",
 		server.WithInstructions(
@@ -1166,7 +1082,7 @@ func main() {
 				"Start with `get_index` to see the tree and the OKF bundles in scope. "+
 				"Each indexed document carries a `bundle` field naming its OKF bundle. "+
 				"Then use `list_docs` (each entry tagged with `bundle`), `list_tags` to discover topics, `get_doc(topic, tags?)` to retrieve a document (scored by title/tag/description match), "+
-				"`validate_doc` to check conformance, `get_log` for change log entries (each tagged with its source `log.md` path). "+
+				"`validate_doc(type=all|doc|profile|graph)` to validate with explicit status and isError on failure; all is the default and runs every applicable check. A missing optional profile produces a warning; use type=doc for intentional document-only validation, or require_profile=true when profile-backed rules are mandatory. docs is an alias for doc. Use `get_log` for change log entries (each tagged with its source `log.md` path). "+
 				"For graph work, use `graph_search` to discover concept paths by topic, `graph_concept` to inspect a known concept and its relationship types, `graph_relationships` for direct one-hop edges, `graph_trace` for transitive upstream/downstream chains, and `graph_context` to retrieve a bounded neighborhood for reasoning without loading the whole corpus. Use `graph_integrity` to find structural graph defects and `graph_coverage` to check whether concepts of one type reach concepts of another. Relationship types come from the active profile; if the vocabulary is unfamiliar, inspect `graph_concept` or `graph_relationships` rather than guessing type names. "+
 				"The server is launched with `--enable-hidden` to include dot-directories like `.opencode/`; VCS internals (`.git`, `.hg`, `.svn`) are always skipped.",
 		),
@@ -1187,31 +1103,6 @@ func main() {
 
 	if err := server.ServeStdio(s); err != nil {
 		fmt.Fprintf(os.Stderr, "okf-mcp: %v\n", err)
-		os.Exit(1)
-	}
-}
-
-// runValidate validates OKF docs at the given path and prints findings to stderr.
-func runValidate(path string, enableHidden bool) {
-	absPath, err := filepath.Abs(path)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "okf-mcp: invalid path: %v\n", err)
-		os.Exit(2)
-	}
-	localIdx := index.New(absPath, scanner.ScanOptions{EnableHidden: enableHidden}, profile.Default())
-	if err := localIdx.Rebuild(); err != nil {
-		fmt.Fprintf(os.Stderr, "okf-mcp: scan error: %v\n", err)
-		os.Exit(2)
-	}
-	result := validator.ValidateBundle(localIdx)
-	for _, f := range result.Findings {
-		fmt.Fprintf(os.Stderr, "%s: [%s] %s: %s\n",
-			f.File, f.Code, severityLabel(f.Severity), f.Message)
-	}
-	fmt.Fprintf(os.Stderr, "\n%d files: %d errors, %d warnings, %d notifications\n",
-		result.Summary.Files, result.Summary.Errors,
-		result.Summary.Warnings, result.Summary.Notifications)
-	if result.Summary.Errors > 0 {
 		os.Exit(1)
 	}
 }

@@ -5,6 +5,7 @@
 package graph
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -15,6 +16,7 @@ import (
 	"github.com/nrkno/plattform-okf-mcp/internal/matcher"
 	"github.com/nrkno/plattform-okf-mcp/internal/parser"
 	"github.com/nrkno/plattform-okf-mcp/internal/profile"
+	"github.com/nrkno/plattform-okf-mcp/internal/scanner"
 )
 
 // Node is an indexed OKF document in the graph.
@@ -37,7 +39,8 @@ type Edge struct {
 	Line      int    // line number in source document body
 }
 
-// DanglingRef records a link whose target did not resolve to an indexed doc.
+// DanglingRef records a semantic relationship without an indexed target or an
+// ordinary local link without an existing concept/resource target.
 type DanglingRef struct {
 	Source  string // relative file path of document containing the link
 	Target  string // raw link target string (unresolved)
@@ -149,6 +152,66 @@ type ContextSlice struct {
 // frontmatter, extracts links, classifies them, resolves targets, and derives
 // inverse edges.
 func Build(docs []parser.Doc, dir string, prof *profile.Profile) *Graph {
+	g, _ := buildGraph(context.Background(), docs, dir, prof, func(doc parser.Doc) string {
+		// The interactive server retains a node when its live body cannot be
+		// read. Blocking validation uses BuildSnapshot instead.
+		body, _ := readBody(filepath.Join(dir, doc.FilePath), doc.BodyOffset)
+		return body
+	}, func(target string) (bool, error) {
+		info, err := scanner.InspectResource(dir, target)
+		// Navigation remains tolerant of unreadable files; blocking validation
+		// supplies a resolver that preserves errors and checks resource changes.
+		return info != nil && err == nil, nil
+	})
+	return g
+}
+
+// BuildSnapshot derives a graph using captured full file contents, keyed by
+// root-relative paths. Only captured paths qualify as ordinary resources;
+// BuildSnapshotContext permits an explicit resource lookup. Every indexed document must
+// have captured bytes and a valid body offset; incomplete snapshots are errors.
+// The caller must not mutate contents while this function runs.
+func BuildSnapshot(docs []parser.Doc, dir string, prof *profile.Profile, contents map[string][]byte) (*Graph, error) {
+	return BuildSnapshotContext(context.Background(), docs, dir, prof, contents, nil)
+}
+
+// ResourceLookup checks an ordinary navigation target outside the indexed
+// concepts. It must not treat file existence as a semantic relationship.
+type ResourceLookup func(target string) (bool, error)
+
+// BuildSnapshotContext is BuildSnapshot with cancellation and an optional
+// resource lookup. A nil lookup recognizes only paths present in contents;
+// neither snapshot function reads the filesystem itself. Blocking callers can
+// capture and recheck resource metadata through the lookup. Markdown parsing
+// is synchronous, with cancellation checked before and after each document.
+func BuildSnapshotContext(ctx context.Context, docs []parser.Doc, dir string, prof *profile.Profile, contents map[string][]byte, resources ResourceLookup) (*Graph, error) {
+	for _, doc := range docs {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		data, ok := contents[doc.FilePath]
+		if !ok {
+			return nil, fmt.Errorf("graph: snapshot is missing %q", doc.FilePath)
+		}
+		if doc.BodyOffset < 0 || doc.BodyOffset > len(data) {
+			return nil, fmt.Errorf("graph: invalid body offset %d for %q (%d bytes)", doc.BodyOffset, doc.FilePath, len(data))
+		}
+	}
+	if resources == nil {
+		resources = func(target string) (bool, error) {
+			_, exists := contents[target]
+			return exists, nil
+		}
+	}
+	return buildGraph(ctx, docs, dir, prof, func(doc parser.Doc) string {
+		return string(contents[doc.FilePath][doc.BodyOffset:])
+	}, resources)
+}
+
+func buildGraph(ctx context.Context, docs []parser.Doc, dir string, prof *profile.Profile, bodyForDoc func(parser.Doc) string, resources ResourceLookup) (*Graph, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if prof == nil {
 		prof = profile.Default()
 	}
@@ -170,6 +233,9 @@ func Build(docs []parser.Doc, dir string, prof *profile.Profile) *Graph {
 	})
 
 	for i := range sorted {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		doc := &sorted[i]
 		g.Nodes[doc.FilePath] = &Node{
 			FilePath:    doc.FilePath,
@@ -182,19 +248,24 @@ func Build(docs []parser.Doc, dir string, prof *profile.Profile) *Graph {
 	}
 
 	for i := range sorted {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		doc := sorted[i]
 		absPath := filepath.Join(dir, doc.FilePath)
-		body, ok := readBody(absPath, doc.BodyOffset)
-		if !ok {
-			// Body read failed; the node exists but has no extractable links.
-			continue
-		}
+		body := bodyForDoc(doc)
 
 		docDir := filepath.Dir(absPath)
 		links := linkextract.Extract(body, docDir, dir)
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 
 		for _, link := range links {
-			relType, _ := prof.ClassifyHeading(link.Heading)
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+			relType, semantic := prof.ClassifyHeading(link.Heading)
 			if relType == "" {
 				relType = "untyped"
 			}
@@ -207,18 +278,30 @@ func Build(docs []parser.Doc, dir string, prof *profile.Profile) *Graph {
 					Heading: link.Heading,
 					Line:    link.Line,
 				}
-			in := Edge{
-				Source:    doc.FilePath,
-				Target:    targetNode.FilePath,
-				Type:      prof.InverseName(relType),
-				Heading:   link.Heading,
-				InverseOf: relType,
-				Line:      link.Line,
-			}
-			// Out edge is stored keyed by its actual source; in edge by actual target.
-			g.OutEdges[doc.FilePath] = append(g.OutEdges[doc.FilePath], out)
-			g.InEdges[targetNode.FilePath] = append(g.InEdges[targetNode.FilePath], in)
+				in := Edge{
+					Source:    doc.FilePath,
+					Target:    targetNode.FilePath,
+					Type:      prof.InverseName(relType),
+					Heading:   link.Heading,
+					InverseOf: relType,
+					Line:      link.Line,
+				}
+				// Out edge is stored keyed by its actual source; in edge by actual target.
+				g.OutEdges[doc.FilePath] = append(g.OutEdges[doc.FilePath], out)
+				g.InEdges[targetNode.FilePath] = append(g.InEdges[targetNode.FilePath], in)
 			} else {
+				// Known headings assert relationships between concepts. An
+				// existing resource cannot satisfy them or their invariants.
+				// Under other headings, a real file/directory is navigation.
+				if !semantic {
+					exists, err := resources(link.Target)
+					if err != nil {
+						return nil, fmt.Errorf("graph: resource %q linked from %s: %w", link.RawTarget, doc.FilePath, err)
+					}
+					if exists {
+						continue
+					}
+				}
 				g.Dangling = append(g.Dangling, DanglingRef{
 					Source:  doc.FilePath,
 					Target:  link.RawTarget,
@@ -229,7 +312,10 @@ func Build(docs []parser.Doc, dir string, prof *profile.Profile) *Graph {
 		}
 	}
 
-	return g
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return g, nil
 }
 
 // Concept returns the node for filePath, if present.
@@ -396,13 +482,19 @@ func (g *Graph) Integrity() IntegrityResult {
 
 	// Dangling references.
 	for _, d := range g.Dangling {
+		message := "Link target does not resolve to an indexed document or existing local resource"
+		if g.Profile != nil {
+			if _, semantic := g.Profile.ClassifyHeading(d.Heading); semantic {
+				message = "Declared relationship target does not resolve to an indexed concept in the selected corpus"
+			}
+		}
 		res.Findings = append(res.Findings, IntegrityFinding{
 			Check:    "dangling",
 			Severity: "warning",
 			Source:   d.Source,
 			Target:   d.Target,
 			Heading:  d.Heading,
-			Message:  "Link target does not resolve to an indexed document",
+			Message:  message,
 		})
 	}
 

@@ -2,6 +2,7 @@
 package index
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -13,7 +14,6 @@ import (
 	"github.com/nrkno/plattform-okf-mcp/internal/parser"
 	"github.com/nrkno/plattform-okf-mcp/internal/profile"
 	"github.com/nrkno/plattform-okf-mcp/internal/scanner"
-	"gopkg.in/yaml.v3"
 )
 
 // ReservedFile holds metadata for a file the OKF standard reserves for its own
@@ -32,7 +32,7 @@ type TreeNode struct {
 	Type     string     `json:"type"`               // "file", "directory", "reserved"
 	DocType  string     `json:"doc_type,omitempty"` // from frontmatter (e.g. "Architecture")
 	Title    string     `json:"title,omitempty"`    // from frontmatter
-	Bundle   string     `json:"bundle,omitempty"`  // only on file/reserved leaves
+	Bundle   string     `json:"bundle,omitempty"`   // only on file/reserved leaves
 	Children []TreeNode `json:"children,omitempty"` // non-nil for directories
 }
 
@@ -61,6 +61,11 @@ func New(dir string, opts scanner.ScanOptions, prof *profile.Profile) *Index {
 // Used by handlers to resolve relative doc paths for os.ReadFile.
 func (idx *Index) Dir() string {
 	return idx.dir
+}
+
+// ScanOptions returns the immutable scan configuration selected at startup.
+func (idx *Index) ScanOptions() scanner.ScanOptions {
+	return idx.scanOpts
 }
 
 // Rebuild scans idx.dir, parses every .md file, and replaces the internal doc
@@ -112,7 +117,90 @@ func (idx *Index) Rebuild() error {
 		reserved = append(reserved, rf)
 	}
 
-	// Compute bundle for each doc and reserved file.
+	setBundles(docs, reserved)
+
+	if len(docs) == 0 {
+		fmt.Fprintf(os.Stderr, "okf-mcp: WARN: no conformant OKF docs found in %s\n", idx.dir)
+	}
+
+	// Publish the derived graph and its source slices together so readers
+	// never observe an index with a graph from another rebuild (I-20, I-28).
+	g := graph.Build(docs, idx.dir, idx.profile)
+	idx.replace(docs, reserved, g)
+	return nil
+}
+
+// RebuildFromSnapshot replaces the index from a complete captured Markdown
+// inventory. Keys are clean paths relative to the scan root, including reserved
+// files. Selection and hidden-directory rules belong to the inventory producer;
+// this method processes every supplied entry without further filtering.
+// Unlike Rebuild, concept parsing failures abort without publishing a partial index.
+// Files without a non-empty type remain unindexed (I-3).
+// The caller must not mutate contents while this method runs.
+func (idx *Index) RebuildFromSnapshot(contents map[string][]byte) error {
+	return idx.RebuildFromSnapshotContext(context.Background(), contents, nil)
+}
+
+// RebuildFromSnapshotContext adds cooperative cancellation and an optional
+// resource lookup to RebuildFromSnapshot. It never publishes a partial graph.
+func (idx *Index) RebuildFromSnapshotContext(ctx context.Context, contents map[string][]byte, resources graph.ResourceLookup) error {
+	paths := make([]string, 0, len(contents))
+	for path := range contents {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if path == "." || filepath.IsAbs(path) || filepath.Clean(path) != path ||
+			path == ".." || strings.HasPrefix(path, ".."+string(filepath.Separator)) || filepath.Ext(path) != ".md" {
+			return fmt.Errorf("index: invalid snapshot path %q", path)
+		}
+		paths = append(paths, path)
+	}
+	sort.Strings(paths)
+
+	var docs []parser.Doc
+	var reserved []ReservedFile
+	for _, path := range paths {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		data := contents[path]
+		switch filepath.Base(path) {
+		case "index.md", "log.md":
+			// Reserved metadata does not determine graph membership. Its
+			// conformance belongs to document validation, not graph-only checks.
+			hasFrontmatter, typ, _ := detectReservedContent(data)
+			reserved = append(reserved, ReservedFile{FilePath: path, HasFrontmatter: hasFrontmatter, Type: typ})
+		default:
+			doc, ok, err := parser.ParseContent(path, data)
+			if err != nil {
+				return fmt.Errorf("index: parse %s: %w", path, err)
+			}
+			if ok {
+				docs = append(docs, doc)
+			}
+		}
+	}
+	setBundles(docs, reserved)
+	g, err := graph.BuildSnapshotContext(ctx, docs, idx.dir, idx.profile, contents, resources)
+	if err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	idx.replace(docs, reserved, g)
+	return nil
+}
+
+func (idx *Index) replace(docs []parser.Doc, reserved []ReservedFile, g *graph.Graph) {
+	idx.mu.Lock()
+	idx.docs = docs
+	idx.reserved = reserved
+	idx.graph = g
+	idx.mu.Unlock()
+}
+
+func setBundles(docs []parser.Doc, reserved []ReservedFile) {
 	reservedSet := make(map[string]bool, len(reserved))
 	for _, rf := range reserved {
 		reservedSet[rf.FilePath] = true
@@ -123,23 +211,6 @@ func (idx *Index) Rebuild() error {
 	for i := range reserved {
 		reserved[i].Bundle = resolveBundle(reserved[i].FilePath, reservedSet)
 	}
-
-	if len(docs) == 0 {
-		fmt.Fprintf(os.Stderr, "okf-mcp: WARN: no conformant OKF docs found in %s\n", idx.dir)
-	}
-
-	// Build the derived graph projection under the same mutex so the graph
-	// is always consistent with the docs/reserved slices exposed by this
-	// Rebuild (I-20, I-28).
-	g := graph.Build(docs, idx.dir, idx.profile)
-
-	idx.mu.Lock()
-	idx.docs = docs
-	idx.reserved = reserved
-	idx.graph = g
-	idx.mu.Unlock()
-
-	return nil
 }
 
 // Graph returns the graph projection from the last Rebuild.
@@ -328,13 +399,18 @@ func detectReservedFrontmatter(absPath string) (hasFrontmatter bool, typ string)
 	if err != nil {
 		return false, ""
 	}
+	hasFrontmatter, typ, _ = detectReservedContent(data)
+	return hasFrontmatter, typ
+}
+
+func detectReservedContent(data []byte) (hasFrontmatter bool, typ string, err error) {
 	fmInfo := parser.DetectFrontmatter(string(data))
 	if !fmInfo.HasFrontmatter {
-		return false, ""
+		return false, "", nil
 	}
 	var fm reservedFrontmatter
-	if err := yaml.Unmarshal([]byte(fmInfo.YAMLBlock), &fm); err != nil {
-		return true, ""
+	if err := parser.DecodeFrontmatter(fmInfo.YAMLBlock, &fm); err != nil {
+		return true, "", err
 	}
-	return true, fm.Type
+	return true, fm.Type, nil
 }

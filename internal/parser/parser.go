@@ -2,6 +2,7 @@ package parser
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"strings"
 
@@ -21,7 +22,7 @@ type Doc struct {
 	// If the file has no body (frontmatter only), BodyOffset equals len(fileContent)
 	// so the slice returns "".
 	BodyOffset int
-	Bundle      string // set by index package during Rebuild, not by the parser
+	Bundle     string // set by index package during Rebuild, not by the parser
 }
 
 // FrontmatterInfo holds the result of frontmatter detection.
@@ -73,7 +74,13 @@ func Parse(path string) (Doc, bool, error) {
 	if err != nil {
 		return Doc{}, false, err
 	}
+	return ParseContent(path, data)
+}
 
+// ParseContent applies the same indexing rules as Parse to captured file bytes.
+// It does not read path; that value identifies the document in the result and
+// diagnostics. The caller must not change data during the call.
+func ParseContent(path string, data []byte) (Doc, bool, error) {
 	content := string(data)
 
 	fmInfo := DetectFrontmatter(content)
@@ -82,7 +89,7 @@ func Parse(path string) (Doc, bool, error) {
 	}
 
 	var fm frontmatter
-	if err := yaml.Unmarshal([]byte(fmInfo.YAMLBlock), &fm); err != nil {
+	if err := DecodeFrontmatter(fmInfo.YAMLBlock, &fm); err != nil {
 		return Doc{}, false, err
 	}
 
@@ -108,6 +115,28 @@ func Parse(path string) (Doc, bool, error) {
 	}
 
 	return doc, true, nil
+}
+
+// DecodeFrontmatter consumes the entire YAML block. yaml.Unmarshal alone can
+// stop at an explicit document-end marker and silently ignore trailing invalid
+// content. Frontmatter contains one document; unknown metadata keys remain
+// allowed because repositories may extend their document metadata.
+func DecodeFrontmatter(block string, out any) error {
+	decoder := yaml.NewDecoder(strings.NewReader(block))
+	if err := decoder.Decode(out); err != nil {
+		if err == io.EOF {
+			return nil // Preserve the missing-type gate for empty frontmatter.
+		}
+		return err
+	}
+	var extra any
+	if err := decoder.Decode(&extra); err != io.EOF {
+		if err != nil {
+			return err
+		}
+		return fmt.Errorf("frontmatter must contain exactly one YAML document")
+	}
+	return nil
 }
 
 // findClosingDelimiter returns the byte offset of the start of the closing "---"

@@ -3,14 +3,14 @@ type: Playbook
 title: Portable OKF Authoring Skill
 description: Install and maintain the portable okf-authoring skill for selective agent consumption, profile design and evolution, document representation, safe parallel updates, and distinct structural checks.
 tags: [okf, skill, authoring, consumption, parallel-work, assessment, references]
-timestamp: 2026-12-03T11:13:00Z
+timestamp: 2026-12-03T13:22:05Z
 ---
 
 # Portable OKF authoring skill
 
 The `skills/okf-authoring/` directory is a portable methodology package: `SKILL.md` teaches bounded **consumption** of indexed documentation for agent tasks, evidence-backed relationships, profiles, formatting, index/log maintenance, **parallel change convergence**, and distinct verification claims. `ASSESSMENT.md` assesses formatting/structure, retrieval method and applicable profile rules, **not substantive content correctness**. No QA companion or additional governance is introduced.
 
-When authoring a structured corpus, establish a version-controlled `.okf-profile.yaml` at the scan root, including during documentation-only project bootstrap. Define the document-role vocabulary, derive heading-based relationships from accepted content, and encode accepted cardinality obligations. Extend the existing profile when the model evolves; ordinary edits that fit the profile do not need to change it. OKF format conformance alone does not require a profile. Concept declarations do not enforce the type vocabulary, and graph findings require a separate validation/acceptance path from CLI document validation.
+When authoring a structured corpus, establish a version-controlled `.okf-profile.yaml` at the scan root, including during documentation-only bootstrap. Define document roles, derive heading-based relationships from accepted content and encode accepted cardinality obligations. Extend the existing profile as the model evolves. Ordinary format checks do not require a profile, but passing them does not establish graph obligations. A capable CLI uses `--validate --require-profile`, and current MCP uses `validate_doc(type="all", require_profile=true)`, to require canonical type and graph enforcement. Inspect the installed capabilities before relying on that behavior.
 
 ## Use for independent and parallel work
 
@@ -22,13 +22,13 @@ During parallel work, content authors own their document edits. Agree on relatio
 
 The shipped [local OKF standard](/docs/okf-standard.md) and synchronized skill reference describe this repository's established **v0.1-based** conventions, not the whole upstream specification. The [upstream OKF v0.2 specification](https://github.com/GoogleCloudPlatform/open-knowledge-format/blob/main/SPEC.md) adds optional provenance, verification and lifecycle metadata, permits a bundle-root `index.md` version declaration, and does not universally require `log.md` frontmatter.
 
-The current server's reserved-file validator still has stricter local rules (`index.md` without frontmatter and `log.md` with `type: Log`), and its graph resolver documents leading-slash links relative to the **scan root**, rather than the upstream spec's **bundle root**. Check actual server version/profile and link behavior instead of assuming full upstream v0.2 conformance or silently changing the target repository's files. This update changes the **skill guidance and eval fixtures**, not the server parser, validator or resolver.
+The current server's reserved-file validator still has stricter local rules (`index.md` without frontmatter and `log.md` with `type: Log`), and its graph resolver documents leading-slash links relative to the **scan root**, rather than the upstream spec's **bundle root**. Check actual server version/profile and link behavior instead of assuming full upstream v0.2 conformance or silently changing the target repository's files. This skill guidance does not establish support for optional upstream fields or alter the server resolver; apply the selected executable's implemented checks.
 
 ## Install
 
 Copy the **entire** directory, including references and license, into a skill location supported by your harness. For OpenCode V2, a project install is `.opencode/skills/okf-authoring/`; a user install is `~/.config/opencode/skills/okf-authoring/`. Alternatively register the repository's `skills` directory as a local skill source. See the current [OpenCode skills reference](https://opencode.ai/v2/docs/skills).
 
-Confirm the catalog advertises `okf-authoring`, then load that exact ID. Supporting reference contents are not loaded automatically. The practitioner and assessment use direct skill-relative links, not paths to implementation files in this source repository. A live profile-capable `okf-mcp` connection is needed for observed graph verification; copying the skill does not install or connect the server. Use [profile setup](/docs/okf-profile.md) for server configuration.
+Confirm the catalog advertises `okf-authoring`, then load that exact ID. Supporting reference contents are not loaded automatically. The practitioner and assessment use direct skill-relative links, not paths to implementation files in this source repository. Observed graph verification requires a suitable native CLI invocation or a live profile-capable MCP connection. Copying the skill does not install an executable or connect a server. Use [profile setup](/docs/okf-profile.md) for capability checks and server configuration.
 
 ## Maintained reference ownership
 
@@ -46,9 +46,11 @@ Edit the maintained sources first, then update the packaged snapshots with only 
 
 `references/profile-setup.md` is a curated host-neutral procedure grounded in `docs/okf-profile.md`, not a schema snapshot or a promise to include OpenCode-specific configuration. Maintain its executable/working-directory, explicit-profile, restart and verification instructions alongside that source. The field reference includes complete linked-document examples. The practitioner contains an evidence ledger, vocabulary alternatives, justified omissions and a complete mixed-corpus profile; package tests exercise that actual profile through MCP, not only its file existence.
 
-Native `SKILL.md` metadata is intentionally not OKF content frontmatter. Single-file document validation reports E2 for its missing `type`, even though it is valid harness metadata. Whole-corpus CLI validation instead silently skips files without an indexed type, including native skills, reference assets and accidentally malformed content documents. This repository's existing root-wide pre-commit hook remains unchanged; its success does not prove native metadata or inventory conformance.
+Native `SKILL.md` metadata is intentionally not OKF content frontmatter. Single-file document validation reports E2 for its missing `type`, even though it is valid harness metadata. MCP indexing and older CLI versions can omit these files. Complete `--validate` and focused `--validate-docs` now inventory every selected Markdown file before parsing, so select the actual OKF corpus rather than adding artificial document types to native assets. The included pre-commit hook invokes complete `--validate`; configure its scope and profile before enabling it.
 
-The skill separately requires index completeness and current-date log entries, which CLI success alone does not prove. Nested bundle ownership, reserved-file rules, timestamps and native asset classification must be checked from artifacts and repository conventions. Profile graph checks are separate from document conformance; neither establishes content truth.
+Inspect the installed binary's `--help` and MCP tool schema before using the complete checker. Current `--validate` and MCP `validate_doc` run every applicable check by default (`type: all` for MCP); add `--require-profile` or `require_profile=true` when profile enforcement is mandatory. Profile-free checks disclose skipped rules and unchecked vocabulary. MCP all/graph results also add a nonblocking `PROFILE_MISSING` warning pointing to `type: doc` when document-only work is intended. Explicit `doc` (or its `docs` alias) omits that warning; it is required for `file_path` or `known_types` arguments. Inspect `complete`, `checks_completed`, `checks_skipped`, profile state and the exit/tool error status. See [CI Documentation Validation](/docs/ci-validation.md) for migration and failure behavior.
+
+The skill separately requires index-link inventory completeness and current-date log entries, which CLI success alone does not prove. Nested bundle ownership, timestamps and native asset classification require artifact inspection and repository conventions. Complete validation combines document and profile graph checks, but neither establishes content truth.
 
 ## Cases and checks
 

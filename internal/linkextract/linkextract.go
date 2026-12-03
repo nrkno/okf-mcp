@@ -4,6 +4,7 @@ package linkextract
 
 import (
 	"bytes"
+	"net/url"
 	"path/filepath"
 	"strings"
 	"unicode"
@@ -15,7 +16,8 @@ import (
 
 // ExtractedLink describes a single Markdown link discovered in a document body.
 type ExtractedLink struct {
-	// Target is the resolved relative path, cleaned and with no leading slash.
+	// Target is the resolved relative file path, URL-decoded and without a
+	// query or fragment. Section identifiers are not validated here.
 	Target string
 	// RawTarget is the original link target from the Markdown source.
 	RawTarget string
@@ -137,39 +139,42 @@ func resolveTarget(raw string, docDir string, corpusRoot string) (string, bool) 
 	if raw == "" {
 		return "", false
 	}
-	if isNonFileLink(raw) {
+	if strings.HasPrefix(raw, "//") {
+		return "", false
+	}
+	target, err := url.Parse(raw)
+	if err != nil {
+		if prefix, _, found := strings.Cut(raw, ":"); found {
+			if scheme, schemeErr := url.Parse(prefix + ":"); schemeErr == nil && scheme.Scheme != "" {
+				return "", false
+			}
+		}
+		// A malformed escape in a local filename must not silently erase a
+		// required link. Keep its literal path so resolution can report a
+		// missing target (or recognize a file whose name contains '%').
+		path, _, _ := strings.Cut(raw, "#")
+		path, _, _ = strings.Cut(path, "?")
+		target = &url.URL{Path: path}
+	}
+	if target.Scheme != "" || target.Host != "" || target.Path == "" {
 		return "", false
 	}
 
 	var resolved string
-	if strings.HasPrefix(raw, "/") {
-		resolved = filepath.Clean(filepath.Join(corpusRoot, strings.TrimPrefix(raw, "/")))
+	if strings.HasPrefix(target.Path, "/") {
+		resolved = filepath.Clean(filepath.Join(corpusRoot, strings.TrimPrefix(target.Path, "/")))
 	} else {
-		resolved = filepath.Clean(filepath.Join(docDir, raw))
+		resolved = filepath.Clean(filepath.Join(docDir, target.Path))
 	}
 
 	rel, err := filepath.Rel(corpusRoot, resolved)
-	if err != nil || strings.HasPrefix(rel, "..") {
+	if err != nil || !filepath.IsLocal(rel) {
 		return "", false
 	}
 
 	// Return the path relative to corpusRoot. The check above guarantees it
 	// does not escape corpusRoot.
 	return rel, true
-}
-
-func isNonFileLink(raw string) bool {
-	if strings.HasPrefix(raw, "http://") ||
-		strings.HasPrefix(raw, "https://") ||
-		strings.HasPrefix(raw, "mailto:") ||
-		strings.HasPrefix(raw, "#") {
-		return true
-	}
-	// autolinks and other URI schemes are also skipped.
-	if strings.Contains(raw, "://") {
-		return true
-	}
-	return false
 }
 
 func lineForOffset(src []byte, offset int) int {

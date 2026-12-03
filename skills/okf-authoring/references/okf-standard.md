@@ -20,13 +20,13 @@ timestamp: 2026-07-15T00:00:00Z
 
 | Field | Required | Weight in `get_doc` scoring | Purpose |
 |-------|----------|----------------------------|---------|
-| `type` | **Required** | — | Classifies the document; missing → silently skipped by okf-mcp |
+| `type` | **Required** | — | Classifies the document; missing → omitted from the navigation index and reported as a validation error |
 | `title` | Strongly recommended | **3×** | Primary match signal; missing → warning to stderr, still indexed |
 | `description` | Strongly recommended | **1×** | Secondary match signal; missing → warning to stderr, still indexed |
 | `tags` | Strongly recommended | **2×** | Tag-filtered search; missing → indexed with no tags |
 | `timestamp` | NRK convention | — | ISO 8601 timestamp of last significant edit; always include |
 
-Valid YAML frontmatter with non-empty `type` is the document indexing gate. The other fields improve retrieval rather than preventing indexing. Single-file document validation reports errors for missing/invalid frontmatter or empty type, and warnings for missing retrieval fields. Whole-corpus validation only visits indexed documents and reserved files, so skipped files need independent inventory inspection. Timestamps and tag-case/style conventions are not enforced by the validator.
+Valid YAML frontmatter with non-empty `type` is the navigation indexing gate. The other fields improve retrieval rather than preventing indexing. Single-file and whole-corpus document validation report errors for missing/invalid frontmatter or empty type, and warnings for missing retrieval fields. Validation inventories every selected Markdown file before parsing, including reserved files, so malformed documents cannot disappear from its results. Document errors and warnings fail validation; notifications remain informational. Timestamps and tag-case/style conventions are not enforced by the validator.
 
 ## Type vocabulary
 
@@ -43,11 +43,11 @@ NRK Plattform uses these six `type` values:
 
 **Note:** `Metrics Reference` is intended for services that expose structured numeric metrics (e.g. Prometheus, OpenTelemetry). okf-mcp does not expose metrics, so no example of this type exists in this repository.
 
-Any non-empty type string passes the indexing gate. The vocabulary above is a convention, not an indexing filter. Single-file validation can warn about types outside its standard or supplied `known_types`; bundle validation derives known types from indexed documents. Profile graph checks use their own exact type allow-lists separately.
+Any non-empty type string passes the navigation indexing gate. The vocabulary above is a convention, not an indexing filter. CLI and MCP validation derive the accepted vocabulary from the loaded profile's canonical `concept_types`. MCP document validation, selected with explicit `type: doc` (or `docs`), also accepts an optional `known_types` restriction for single files or a whole corpus; it can narrow but cannot widen a loaded profile's vocabulary. Without either vocabulary source, document format is still checked and the report explicitly discloses that type vocabulary was not checked. Graph validation separately applies the profile's exact relationship endpoint allow-lists.
 
-## Skip rules enforced by okf-mcp
+## Navigation index skip rules
 
-Files are skipped when any of the following apply (applied in order during scanning):
+Files are omitted from the navigation index when any of the following apply (applied in order during scanning). Validation independently inventories selected Markdown before the parsing exclusions:
 
 1. **Hidden directory** — directories starting with `.` are skipped by default. `--enable-hidden` permits traversal except VCS internals `.git`, `.hg`, `.svn`, which are always skipped.
 2. **OKF-reserved filename** — files named exactly `index.md` or `log.md` are never indexed, regardless of their contents.

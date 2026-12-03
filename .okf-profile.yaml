@@ -1,11 +1,19 @@
 # .okf-profile.yaml — AOS OKF Profile
 # Conforms to the generic okf-mcp profile schema.
-# Defines document-level concept types, canonical heading relationships, and
-# graph invariants for the Agentic OS traceable specification pipeline.
+# Defines repository documentation and engineering concept types, canonical
+# heading relationships, and graph invariants for traceable specifications.
 name: aos
 version: "1.0"
 
 concept_types:
+  # Published repository documentation. Reserved index.md and log.md files
+  # are validated separately and do not become graph concepts.
+  - name: Architecture
+  - name: Playbook
+  - name: Configuration
+  - name: API Reference
+  - name: Metrics Reference
+  # Engineering records retain their existing relationship obligations.
   - name: anchor
   - name: requirement
   - name: requirement-index

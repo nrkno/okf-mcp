@@ -1,9 +1,51 @@
 package linkextract
 
 import (
+	"path/filepath"
 	"reflect"
 	"testing"
 )
+
+func TestExtractFileURLTargets(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, raw, want string
+	}{
+		{"file fragment", "./requirement.md#acceptance", "requirement.md"},
+		{"file query and fragment", "./requirement.md?raw=1#acceptance", "requirement.md"},
+		{"URL in file query", "missing.md?source=https://example.test", "missing.md"},
+		{"URL in file fragment", "requirement.md#https://example.test", "requirement.md"},
+		{"encoded space", "./my%20requirement.md#acceptance", "my requirement.md"},
+		{"encoded literal hash", "./requirement%23draft.md", "requirement#draft.md"},
+		{"malformed escape kept", "./missing%zz.md#section", "missing%zz.md"},
+		{"dot dot filename", "./..example.md", "..example.md"},
+		{"dot dot directory", "./..drafts/example.md", "..drafts/example.md"},
+		{"root relative", "/requirement.md#acceptance", "requirement.md"},
+		{"real traversal", "../outside.md", ""},
+		{"encoded traversal", "%2e%2e/outside.md", ""},
+		{"fragment only", "#acceptance", ""},
+		{"query only", "?raw=1#acceptance", ""},
+		{"protocol relative", "//example.test/requirement.md", ""},
+		{"external", "https://example.test/requirement.md#acceptance", ""},
+		{"other scheme", "tel:1234", ""},
+		{"malformed external", "https://example.test/%zz", ""},
+		{"malformed mailto", "mailto:user%zz@example.test", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			links := Extract("## References\n[Target]("+tc.raw+")\n", ".", ".")
+			if tc.want == "" {
+				if len(links) != 0 {
+					t.Fatalf("out-of-scope link was extracted: %+v", links)
+				}
+				return
+			}
+			if len(links) != 1 || links[0].Target != filepath.FromSlash(tc.want) || links[0].RawTarget != tc.raw {
+				t.Fatalf("got %+v; want canonical %q with raw %q", links, tc.want, tc.raw)
+			}
+		})
+	}
+}
 
 func TestExtract(t *testing.T) {
 	tests := []struct {

@@ -1,0 +1,142 @@
+spec:
+  inputs:
+    job-name:
+      type: string
+      default: okf-documentation
+      regex: '^okf-[A-Za-z0-9][A-Za-z0-9_-]{0,118}$'
+      description: Unique job name beginning with okf-.
+    stage:
+      type: string
+      default: test
+      description: An existing stage in the consuming pipeline.
+    source-ref:
+      type: string
+      regex: '^[0-9a-f]{40}$'
+      description: Full source commit of nrkno/okf-mcp; use the remote include commit.
+    working-directory:
+      type: string
+      default: '.'
+      regex: '\A[^\x00\r\n]*\z'
+      description: Validation root relative to the checked-out project.
+    path:
+      type: string
+      default: '.'
+      regex: '\A[^\x00\r\n]*\z'
+      description: Markdown corpus directory relative to the validation root.
+    profile:
+      type: string
+      default: ''
+      regex: '\A[^\x00\r\n]*\z'
+      description: Profile path relative to the validation root; empty means discovery.
+    require-profile:
+      type: string
+      default: 'true'
+      options: ['true', 'false']
+      description: Require a valid profile; false permits applicable checks when discovery finds no profile.
+    mode:
+      type: string
+      default: all
+      options: [all, documents, profile, graph]
+      description: Complete validation or one focused concern.
+    enable-hidden:
+      type: string
+      default: 'false'
+      options: ['true', 'false']
+      description: Include hidden directories except VCS internals.
+    timeout:
+      type: string
+      default: 30s
+      regex: '\A[^\x00\r\n]*\z'
+      description: Positive native validation timeout, such as 30s or 2m.
+---
+"$[[ inputs.job-name ]]":
+  stage: $[[ inputs.stage ]]
+  image: golang:1.26.11-bookworm@sha256:ea47ee45f1284d60f9cc09cb2c3bb4f508c256b640bd8bb30342ff13d1adcb52
+  timeout: 10m
+  allow_failure: false
+  before_script: []
+  variables:
+    GOTOOLCHAIN: local
+    GOWORK: 'off'
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+  script:
+    - |
+      set -eu
+      fail() {
+        printf 'okf-mcp: %s\n' "$1" >&2
+        exit 2
+      }
+      # Bind compile-time inputs after inherited CI/CD variables. The quoted
+      # here-document preserves literal shell characters. Input constraints
+      # exclude line breaks/NUL, and the prefix prevents a delimiter collision.
+      bind_inputs() {
+        IFS= read -r OKF_SOURCE_REF
+        IFS= read -r OKF_WORKING_DIRECTORY
+        IFS= read -r OKF_PATH
+        IFS= read -r OKF_PROFILE
+        IFS= read -r OKF_REQUIRE_PROFILE
+        IFS= read -r OKF_MODE
+        IFS= read -r OKF_ENABLE_HIDDEN
+        IFS= read -r OKF_TIMEOUT
+      }
+      bind_inputs <<'OKF_VALIDATION_INPUTS'
+      value:$[[ inputs.source-ref ]]
+      value:$[[ inputs.working-directory ]]
+      value:$[[ inputs.path ]]
+      value:$[[ inputs.profile ]]
+      value:$[[ inputs.require-profile ]]
+      value:$[[ inputs.mode ]]
+      value:$[[ inputs.enable-hidden ]]
+      value:$[[ inputs.timeout ]]
+      OKF_VALIDATION_INPUTS
+      OKF_SOURCE_REF=${OKF_SOURCE_REF#value:}
+      OKF_WORKING_DIRECTORY=${OKF_WORKING_DIRECTORY#value:}
+      OKF_PATH=${OKF_PATH#value:}
+      OKF_PROFILE=${OKF_PROFILE#value:}
+      OKF_REQUIRE_PROFILE=${OKF_REQUIRE_PROFILE#value:}
+      OKF_MODE=${OKF_MODE#value:}
+      OKF_ENABLE_HIDDEN=${OKF_ENABLE_HIDDEN#value:}
+      OKF_TIMEOUT=${OKF_TIMEOUT#value:}
+      export OKF_SOURCE_REF OKF_WORKING_DIRECTORY OKF_PATH OKF_PROFILE
+      export OKF_REQUIRE_PROFILE OKF_MODE OKF_ENABLE_HIDDEN OKF_TIMEOUT
+      command -v setsid >/dev/null 2>&1 || fail 'setsid is unavailable'
+      printf '%s\n' "${OKF_SOURCE_REF:-}" | grep -Eq '^[0-9a-f]{40}$' || fail 'source-ref must be a full lowercase commit SHA'
+      test "${#OKF_SOURCE_REF}" -eq 40 || fail 'source-ref must be a full lowercase commit SHA'
+      test -n "${CI_PROJECT_DIR:-}" || fail 'project directory is unavailable'
+      OKF_WORKSPACE=$(cd "$CI_PROJECT_DIR" && pwd -P) || fail 'project directory is unavailable'
+      export OKF_WORKSPACE
+      case /tmp/ in "${OKF_WORKSPACE%/}/"*) fail 'source temporary directory must stay outside the project' ;; esac
+      umask 077
+      OKF_SOURCE_DIR=$(mktemp -d /tmp/okf-source.XXXXXXXX) || fail 'cannot create source directory'
+      export OKF_SOURCE_DIR
+      child_pid=''
+      cleanup() {
+        result=$?
+        trap - EXIT HUP INT TERM
+        if test -n "$child_pid"; then
+          kill -TERM -- "-$child_pid" 2>/dev/null || true
+          wait "$child_pid" 2>/dev/null || true
+        fi
+        rm -rf -- "$OKF_SOURCE_DIR" || result=2
+        exit "$result"
+      }
+      trap cleanup EXIT
+      trap 'exit 2' HUP INT TERM
+      run_child() {
+        setsid "$@" &
+        child_pid=$!
+        child_result=0
+        wait "$child_pid" || child_result=$?
+        child_pid=''
+        return "$child_result"
+      }
+      run_child git -C "$OKF_SOURCE_DIR" init -q || fail 'cannot initialize source checkout'
+      run_child git -C "$OKF_SOURCE_DIR" remote add origin https://github.com/nrkno/okf-mcp.git || fail 'cannot configure source repository'
+      run_child git -C "$OKF_SOURCE_DIR" fetch --no-tags --depth 1 origin "$OKF_SOURCE_REF" || fail 'cannot fetch pinned source commit'
+      run_child git -C "$OKF_SOURCE_DIR" checkout --detach --quiet FETCH_HEAD || fail 'cannot check out pinned source commit'
+      OKF_FETCHED_REF=$(git -C "$OKF_SOURCE_DIR" rev-parse HEAD) || fail 'cannot verify source commit'
+      test "$OKF_FETCHED_REF" = "$OKF_SOURCE_REF" || fail 'source checkout does not match source-ref'
+      test -f "$OKF_SOURCE_DIR/ci/run-validation.sh" || fail 'pinned source has no CI validation entry point'
+      run_child bash "$OKF_SOURCE_DIR/ci/run-validation.sh"
