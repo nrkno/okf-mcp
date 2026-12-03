@@ -3,7 +3,7 @@ type: Architecture
 title: Architecture
 description: Internal structure of okf-mcp — packages, design invariants, the weighted scoring model used by get_doc, the multi-bundle support (--enable-hidden, bundle field, multi-log aggregation), and the graph projection and exports over OKF documents (--profile, relationship classification, link extraction, --render).
 tags: [architecture, scanner, parser, index, matcher, validator, logparser, graph, linkextract, profile, mcp, scoring, multi-bundle, hidden, projection, rendering]
-timestamp: 2026-12-03T14:56:56Z
+timestamp: 2026-12-03T15:46:00Z
 ---
 
 # Architecture
@@ -29,11 +29,11 @@ Walks a directory tree using `filepath.WalkDir` and returns the absolute paths o
 ```go
 type ScanOptions struct {
     EnableHidden   bool // traverse hidden directories (except VCS internals)
-    RequireRegular bool // reject symlinks and non-regular Markdown inputs
+    RequireRegular bool // reject non-regular Markdown inputs and symlinked directories
 }
 ```
 
-The VCS always-skip list is hard-coded in the scanner — it is a structural safety guard, not a policy knob users can override. CLI corpus validation and graph capture set `RequireRegular`; the MCP server retains its existing scan behavior.
+The VCS always-skip list is hard-coded in the scanner — it is a structural safety guard, not a policy knob users can override. CLI and MCP corpus validation and graph capture set `RequireRegular`; ordinary MCP navigation retains its existing scan behavior. Strict scans reject Markdown symlinks (including reserved names), directory symlinks and non-regular Markdown files. Non-Markdown symlinks to non-directory targets, or with missing targets, are excluded from the inventory. The scanner checks only target metadata to distinguish directories, never traverses a linked directory or reads a linked file's contents, and fails if the target kind cannot be determined for another reason. Selected profile and resource checks retain their own symlink restrictions.
 
 Two entry points: `ScanAll(dir, opts)` returns both indexable and reserved file paths; `Scan(dir)` returns only indexable files and passes `ScanOptions{}` (flag off — backward-compatible wrapper).
 
