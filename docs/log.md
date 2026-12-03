@@ -3,12 +3,14 @@ type: Log
 title: Documentation Change Log
 description: Chronological record of changes to the docs/ bundle for plattform-okf-mcp.
 tags: [changelog, log, okf, multi-bundle]
-timestamp: 2026-12-03T14:56:56Z
+timestamp: 2026-12-03T15:46:00Z
 ---
 
 # Directory Update Log
 
 ## 2026-12-03
+
+**Update**: [CI Documentation Validation](/docs/ci-validation.md), [Documentation Graph Rendering](/docs/graph-rendering.md), [Architecture](/docs/architecture.md), `internal/scanner/scanner.go` — Ignore unrelated non-Markdown file symlinks in strict corpus scans; preserve rejection of Markdown symlinks, directory links, selected profile symlinks and referenced resource symlinks. Cover the shared scanner and CLI/MCP/render boundaries with regression tests.
 
 **Update**: [Documentation Graph Rendering](/docs/graph-rendering.md), [Architecture](/docs/architecture.md), `cmd/okf-mcp/render.go`, `cmd/okf-mcp/render_test.go` — Keep explicit interruption effective during output publication, including open but undrained pipes, while retaining the capture/rendering timeout scope and partial-artifact warning. Clarify that Mermaid viewers may interpret Markdown, icon tokens and mathematical expressions after graph parsing; JSON retains exact original metadata.
 

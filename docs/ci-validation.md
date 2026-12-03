@@ -3,7 +3,7 @@ type: Playbook
 title: CI Documentation Validation
 description: Run profile-driven document and relationship checks locally and in CI, interpret failure exit codes, and adopt the gate without changing existing pipeline behavior.
 tags: [ci, validation, profile, graph, relationships, gitlab, github]
-timestamp: 2026-12-03T14:01:46Z
+timestamp: 2026-12-03T15:46:00Z
 ---
 
 # CI documentation validation
@@ -49,7 +49,7 @@ The binary must contain the complete validation interface. Check `okf-mcp --help
 
 `--path` selects a directory within the working-directory scan root. It defaults to `.`. Every file with the `.md` extension in that selection is inventoried before parsing. Missing or malformed frontmatter cannot hide a file by preventing it from entering the index. Reserved `index.md` and `log.md` files receive their reserved-file checks and are excluded from graph concepts.
 
-Hidden directories remain excluded by default. Pass `--enable-hidden`, as the command above does, to include hidden descendants. VCS internals `.git`, `.hg` and `.svn` are always excluded. The gate rejects symlinks and non-regular inputs in its selected corpus instead of silently following or omitting them. A selection containing no Markdown files is a violation. A valid reserved-only bundle can pass docs validation and profile-free all/graph validation; all/graph with a loaded profile requires at least one concept document. Checks evaluate captured input bytes and compare the file inventory, metadata and content before and after evaluation. This detects observed changes during the run; it is not an atomic filesystem transaction and cannot protect changes after validation. Run CI against an immutable checked-out revision and avoid editing the corpus concurrently.
+Hidden directories remain excluded by default. Pass `--enable-hidden`, as the command above does, to include hidden descendants. VCS internals `.git`, `.hg` and `.svn` are always excluded. The gate rejects Markdown symlinks (including reserved names), symlinked directories and non-regular Markdown inputs. Unrelated non-Markdown symlinks to non-directory or missing targets are ignored. Only target metadata is inspected to identify directory links; the scanner does not traverse them or read linked file contents. If target metadata cannot be obtained for a reason other than a missing target, the scan fails rather than assuming the link is safe to omit. The selected profile and resources explicitly referenced by documentation retain their own symlink checks. A selection containing no Markdown files is a violation. A valid reserved-only bundle can pass docs validation and profile-free all/graph validation; all/graph with a loaded profile requires at least one concept document. Checks evaluate captured input bytes and compare the file inventory, metadata and content before and after evaluation. This detects observed changes during the run; it is not an atomic filesystem transaction and cannot protect changes after validation. Run CI against an immutable checked-out revision and avoid editing the corpus concurrently.
 
 Paths in findings and root-relative Markdown links remain relative to the working directory. For example, when running from the repository root with `--path docs`, `/docs/anchor.md` still resolves from that repository root. Only the selected corpus supplies graph concepts. Link treatment depends on the nearest heading:
 

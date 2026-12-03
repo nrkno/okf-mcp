@@ -3,7 +3,7 @@ type: Playbook
 title: Documentation Graph Rendering
 description: Export the OKF documentation graph as Mermaid, plain text, Graphviz DOT or JSON, with reproducible graph semantics, explicit omissions, profile selection and separate validation.
 tags: [graph, rendering, mermaid, graphviz, cli, export, documentation]
-timestamp: 2026-12-03T14:56:56Z
+timestamp: 2026-12-03T15:46:00Z
 ---
 
 # Documentation Graph Rendering
@@ -64,7 +64,7 @@ These options share their meaning with [Configuration](/docs/configuration.md):
 
 Without a discovered profile, rendering succeeds with a stderr notice and all concept relationships are `untyped`. An existing invalid profile is an error; rendering does not fall back to the empty profile after a parse failure. A profile provides relationship classification, but rendering does not apply its closed concept vocabulary or graph obligations. For example, a document with a new, undeclared type remains visible so that the graph can be inspected before the profile is updated.
 
-The scanner rejects symbolic links and non-regular Markdown inputs in the selected scope. It checks ordinary resource targets inside the working-directory root and rejects symlink components or unsupported resource kinds. File read failures and changing captured inputs prevent an export from being published.
+The scanner shares the validation scope policy: it rejects Markdown symlinks, symlinked directories and non-regular Markdown inputs, but ignores unrelated non-Markdown symlinks to non-directory or missing targets. Target metadata is inspected only to distinguish directories, without traversing links or reading linked content. Other target metadata errors fail capture. The selected profile must still be a regular file. It checks ordinary resource targets inside the working-directory root and rejects symlink components or unsupported resource kinds. File read failures and changing captured inputs prevent an export from being published.
 
 ## What is represented
 

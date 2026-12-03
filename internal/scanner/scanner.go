@@ -5,6 +5,7 @@ package scanner
 import (
 	"fmt"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"strings"
 )
@@ -27,7 +28,7 @@ var vcsDirs = map[string]bool{
 // ScanOptions controls optional scanner behaviour.
 type ScanOptions struct {
 	EnableHidden   bool // traverse hidden directories (except VCS internals)
-	RequireRegular bool // reject symlinks and non-regular Markdown inputs for blocking checks
+	RequireRegular bool // reject non-regular Markdown inputs and symlinked directories
 }
 
 // ScanResult holds the results of a full directory scan.
@@ -68,10 +69,24 @@ func ScanAll(dir string, opts ScanOptions) (ScanResult, error) {
 			}
 		}
 
-		// A symlinked directory can hide an entire corpus from WalkDir. Blocking
-		// validation rejects these entries instead of silently omitting them.
 		if opts.RequireRegular && d.Type()&fs.ModeSymlink != 0 {
-			return fmt.Errorf("unsupported symbolic link in validation scope: %s", path)
+			// Markdown links are unsupported inputs, whatever they point to.
+			if reserved[name] || filepath.Ext(name) == ".md" {
+				return fmt.Errorf("unsupported symbolic link in validation scope: %s", path)
+			}
+			// WalkDir never traverses symlinks. Inspect target metadata only to
+			// distinguish unrelated file links from links that can hide a corpus.
+			info, err := os.Stat(path)
+			if os.IsNotExist(err) {
+				return nil // No existing target subtree to omit.
+			}
+			if err != nil {
+				return fmt.Errorf("cannot classify symbolic link in validation scope: %s: %w", path, err)
+			}
+			if info.IsDir() {
+				return fmt.Errorf("unsupported symbolic link in validation scope: %s", path)
+			}
+			return nil // Unrelated non-Markdown file link; never read its content.
 		}
 
 		// Directories themselves are never added to results.
