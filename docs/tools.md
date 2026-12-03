@@ -3,7 +3,7 @@ type: API Reference
 title: MCP Tools Reference
 description: Complete reference for the thirteen MCP tools exposed by okf-mcp — list_tags, list_docs, get_doc, validate_doc, get_index, get_log, and the graph tools (graph_concept, graph_relationships, graph_trace, graph_search, graph_integrity, graph_coverage, graph_context) — including parameters, response shapes, scoring, multi-bundle behavior, and error codes.
 tags: [api, tools, list-tags, list-docs, get-doc, validate-doc, get-index, get-log, graph-concept, graph-relationships, graph-trace, graph-search, graph-integrity, graph-coverage, graph-context, mcp, scoring, match, multi-bundle, bundle, graph]
-timestamp: 2026-12-03T13:22:05Z
+timestamp: 2026-12-03T14:01:46Z
 ---
 
 # MCP Tools Reference
@@ -176,6 +176,10 @@ Runs the shared structural checker and returns an explicit validation outcome. T
 Only an absent automatically discovered profile permits profile-free validation. An existing malformed profile, an inaccessible profile or an explicit missing profile still fails. With no profile, `doc` checks document/reserved-file conformance; `all` also checks inventory, dangling links and orphan advisories. Without a profile, a nonempty `known_types` input still checks that caller vocabulary and sets `type_vocabulary_checked: true`. Typed endpoint restrictions and invariants require a profile. `graph` checks its structural prerequisites but does not require title, description or tags.
 
 A valid reserved-only selection can pass `doc`/`docs` or profile-free `all`/`graph`. Profile-backed `all`/`graph` requires at least one concept document; a corpus selection containing no Markdown files fails in every corpus mode. Profile-only validation does not scan a corpus.
+
+All/graph validation distinguishes concept relationships from ordinary navigation. Declared relationship headings require indexed concept targets; unrecognized headings may link to other existing local files or directories without creating graph edges. Missing local targets still fail, and selected malformed Markdown remains a document error. File fragments resolve to the file without checking section identifiers. See [CI validation scope](/docs/ci-validation.md#scope-and-required-checks).
+
+At most two validation workers run per process. `timeout` includes the wait for capacity; timed-out workers retain their slots until the check actually returns. Cancellation is cooperative and cannot forcibly interrupt synchronous filesystem or parser operations. If both workers remain blocked, further requests time out while waiting rather than starting more active checks.
 
 With `all` or `graph`, a missing optional profile adds a `PROFILE_MISSING` finding with `severity: warning` and `blocking: false`. It explains that profile-dependent checks were skipped and points to `type: doc` for intentional document-only validation. This warning alone does not fail the tool: an otherwise clean run returns `status: passed` and `isError: false`. Explicit `doc`/`docs` selection omits this warning but still reports skipped checks. `require_profile: true`, an explicit missing profile, or an existing invalid profile still fails.
 

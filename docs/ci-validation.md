@@ -3,7 +3,7 @@ type: Playbook
 title: CI Documentation Validation
 description: Run profile-driven document and relationship checks locally and in CI, interpret failure exit codes, and adopt the gate without changing existing pipeline behavior.
 tags: [ci, validation, profile, graph, relationships, gitlab, github]
-timestamp: 2026-12-03T13:22:05Z
+timestamp: 2026-12-03T14:01:46Z
 ---
 
 # CI documentation validation
@@ -51,7 +51,18 @@ The binary must contain the complete validation interface. Check `okf-mcp --help
 
 Hidden directories remain excluded by default. Pass `--enable-hidden`, as the command above does, to include hidden descendants. VCS internals `.git`, `.hg` and `.svn` are always excluded. The gate rejects symlinks and non-regular inputs in its selected corpus instead of silently following or omitting them. A selection containing no Markdown files is a violation. A valid reserved-only bundle can pass docs validation and profile-free all/graph validation; all/graph with a loaded profile requires at least one concept document. Checks evaluate captured input bytes and compare the file inventory, metadata and content before and after evaluation. This detects observed changes during the run; it is not an atomic filesystem transaction and cannot protect changes after validation. Run CI against an immutable checked-out revision and avoid editing the corpus concurrently.
 
-Paths in findings and root-relative Markdown links remain relative to the working directory. For example, when running from the repository root with `--path docs`, `/docs/anchor.md` still resolves from that repository root. Only the selected corpus supplies graph concepts: links to documents outside the selection, or to reserved files, can be reported as dangling. Choose a scope containing all concept endpoints needed by the selected documents.
+Paths in findings and root-relative Markdown links remain relative to the working directory. For example, when running from the repository root with `--path docs`, `/docs/anchor.md` still resolves from that repository root. Only the selected corpus supplies graph concepts. Link treatment depends on the nearest heading:
+
+| Link | Graph and validation behavior |
+|---|---|
+| Target is an indexed concept | Creates a typed relationship when the heading matches the profile, otherwise an `untyped` edge |
+| Declared relationship heading, target is not indexed | Dangling and blocking, even if a resource, reserved file or out-of-scope document exists at that path |
+| Other heading, target is an existing local regular file or directory | Ordinary navigation; no graph node/edge and no contribution to cardinality |
+| Other heading, local target is missing | Dangling and blocking |
+
+This permits ordinary links to files such as `../action.yml`, `../templates/validate-docs.yml`, reserved `index.md`/`log.md`, directories and guidance outside the selected corpus but inside the repository root. Choose a scope containing all concept endpoints needed by declared relationships. A malformed Markdown file inside the selection still fails document validation; existing-file navigation cannot hide it from the inventory.
+
+File links such as `anchor.md#acceptance` resolve to `anchor.md`; queries and fragments are removed before path lookup, and URL-encoded path characters are decoded. This checks the file, not whether the section identifier exists. External URLs, fragment-only links and paths escaping the root remain outside graph checks. Filenames beginning with `..`, such as `..example.md`, are ordinary filenames, not parent traversal. Resource lookups remain inside the root, reject symlink components and special files, and recheck captured existence/metadata before success. Resource contents are not parsed or claimed as validated documents.
 
 `--profile` selects an explicit file; otherwise validation looks for `.okf-profile.yaml` in the working directory. Only an absent automatically discovered profile is optional. A missing explicit path, an unreadable file or an existing malformed profile still fails. `--validate-profile` and any invocation with `--require-profile` require a valid profile.
 
@@ -91,7 +102,7 @@ The default text report goes to stderr. For a machine-readable report, use:
 ./scripts/validate-docs --format json > okf-validation.json
 ```
 
-JSON output uses `schema_version: 1` and goes to stdout. The `mode` is `all`, `documents`, `profile` or `graph`; `profile_required`, `profile_loaded` and `type_vocabulary_checked` state which profile guarantees apply. `checks_completed` lists executed checks; `checks_skipped` contains `{check, reason}` entries for unavailable optional checks. `complete: true` means all applicable and required checks ran, so inspect skipped checks before claiming profile-backed enforcement. Keep the report outside the selected corpus. The `input_sha256` identifies the captured profile and selected file paths/content used for the checks. A report describes the selected files and rules, findings and whether validation completed; its presence alone is not success. Always preserve the process exit status.
+JSON output uses `schema_version: 1` and goes to stdout. The `mode` is `all`, `documents`, `profile` or `graph`; `profile_required`, `profile_loaded` and `type_vocabulary_checked` state which profile guarantees apply. `checks_completed` lists executed checks; `checks_skipped` contains `{check, reason}` entries for unavailable optional checks. `complete: true` means all applicable and required checks ran, so inspect skipped checks before claiming profile-backed enforcement. Keep the report outside the selected corpus. The `input_sha256` identifies the captured profile, selected file paths/content, and the paths/existence/kinds of ordinary resources consulted by graph resolution. It does not hash resource contents. A report describes the selected files and rules, findings and whether validation completed; its presence alone is not success. Always preserve the process exit status.
 
 MCP `validate_doc` defaults to the same all-applicable selection. Use `type: doc` for document-only checks (`docs` remains an alias), including calls with `file_path` or `known_types`. All/graph MCP results add a nonblocking `PROFILE_MISSING` warning when an optional profile is absent, pointing to `type: doc` for intentional document-only work. The warning alone permits a passing result; `isError` reflects blocking findings or inability to complete. CLI/CI reports retain `checks_skipped` without this MCP-specific warning. CI mode strings remain `all`, `documents`, `profile` and `graph`.
 
@@ -102,6 +113,8 @@ MCP `validate_doc` defaults to the same all-applicable selection. Use `type: doc
 | `2` | Validation could not complete: invalid arguments, I/O failure, deadline exceeded, changing inputs or another operational failure |
 
 `--timeout` defaults to `30s` and must be positive. For a large corpus, select an explicit deadline such as `--timeout 2m`. Cancellation, build failure, a missing executable or any other nonzero process status must also fail the CI job. Do not use `|| true`, `continue-on-error` or an allowed-failure rule around this command.
+
+Each process admits at most two active validation workers. The deadline includes waiting for capacity. A timed-out worker retains its slot until it returns, so repeated MCP calls cannot accumulate unbounded active checks. Cancellation is cooperative at file, graph-link and phase boundaries; it cannot forcibly interrupt a synchronous filesystem operation or parser invocation. If both workers are blocked, new requests wait until capacity becomes available or their own deadline expires. The limit does not bound an individual corpus's size or all incoming MCP request goroutines.
 
 ## Migrating an existing validation command
 
@@ -116,6 +129,8 @@ The included pre-commit hook invokes `--validate`, so the applicable checks also
 ## Reusable GitHub Action
 
 The repository publishes a composite action in [`action.yml`](../action.yml). It builds the validator from the action's own source revision and validates the caller's checked-out repository. Consumers do not need their own Go module or an installed `okf-mcp` binary. The action supports Linux runners and sets up the Go version declared in its pinned `go.mod`; the setup action is pinned by full commit.
+
+This repository's Action workflow also runs complete validation on its actual `docs/` corpus with the root profile required and hidden directories enabled. The separate fixture job exercises clean success and deliberate violations; the real-corpus job prevents the published documentation and its governing profile from drifting apart.
 
 Add this job to an existing workflow, or save the example as `.github/workflows/documentation.yml`. Retain the repository's other workflows and required checks. Replace `FULL_40_CHARACTER_COMMIT` with a reviewed immutable commit containing the action, and adapt the default branch name:
 
@@ -184,6 +199,8 @@ golang:1.26.11-bookworm@sha256:ea47ee45f1284d60f9cc09cb2c3bb4f508c256b640bd8bb30
 
 The multi-platform manifest digest was obtained from the official Docker Registry and checked against the manifest bytes on 2026-12-03. It pins the Go build image separately from the validator source. Use a Linux runner with a container executor that honors the job image; a shell executor does not provide this pinned toolchain. Review both pins when upgrading. Fetch and build errors fail the job; there is no branch fallback or dependency on the repository's older Go module path resolving through a redirect.
 
+The declared include inputs are authoritative for the validation invocation. The bootstrap binds them inside the script before fetching source or starting validation, overwriting inherited `OKF_*` values. Pipeline, project, group, instance and dotenv variables cannot select a different `source-ref`, scope, profile, mode or profile requirement. Change these through the include's `inputs` mapping. GitLab resolves inputs while creating the pipeline; mapping them only to job variables would let [higher-precedence CI/CD variables](https://docs.gitlab.com/ci/variables/#cicd-variable-precedence) replace them. This protects input selection from variable precedence; a consumer can still deliberately replace the job's script or other YAML configuration.
+
 ## CI inputs and shared execution
 
 Both integrations accept these string inputs:
@@ -202,7 +219,7 @@ The GitLab template also accepts `source-ref` (required full commit), `job-name`
 
 For profile-free CI, leave `profile` empty and set `require-profile: 'false'`. Keeping an explicit missing `profile` path is an error even when the requirement input is false. The default true preserves established CI enforcement when a profile is accidentally deleted. Both variants still validate any profile that is present; an invalid profile never causes a successful downgrade.
 
-For a monorepo, set `working-directory` to the subtree that owns its profile and root-relative links, then select a `path` within it. Working directories and explicitly supplied profiles must resolve inside the caller's workspace. The native checker further constrains the corpus to its validation root. The integrations pass input values through environment variables and quoted arguments, not interpolated shell source. GitLab's input-backed variables disable further variable expansion.
+For a monorepo, set `working-directory` to the subtree that owns its profile and root-relative links, then select a `path` within it. Working directories and explicitly supplied profiles must resolve inside the caller's workspace. The native checker further constrains the corpus to its validation root. The integrations pass values to the shared adapter through environment variables, and the adapter uses quoted arguments. The GitHub action supplies these variables directly. The GitLab bootstrap reads its compile-time inputs from a quoted here-document with a prefix on each data line, preserving quotes, spaces, dollar signs, backticks and backslashes literally. GitLab input constraints reject line breaks, carriage returns and NUL bytes; these constraints and the prefixes prevent inputs from ending that data block. Runtime variables are not expanded inside an input value.
 
 The shared adapter builds only the selected OKF-MCP source, with `GOTOOLCHAIN=local` and `GOWORK=off`; it does not build the caller's Go project. Temporary source and binary directories are removed when execution ends. The integrations add no report artifacts and do not modify the documentation checkout. Native validation reports go to stdout as JSON and the exit status is preserved. Setup failures and invalid command usage can fail before a JSON report exists; the shared runner reports setup diagnostics on stderr and exits `2`.
 
@@ -216,4 +233,4 @@ Before calling a repository's gate operational, run its actual pipeline on a con
 
 A failing job and a blocked merge are separate claims. Verify the hosting service's required-check or successful-pipeline settings, protected branches and any bypass permissions before claiming that merging is prevented. Merely adding the job does not establish those settings.
 
-Passing establishes the implemented structural checks over the selected files and loaded profile. It does not prove that a source is accepted, that a link represents valid semantic provenance, that a requirement is satisfied, or that code conforms to documentation. Human review and any domain-specific acceptance checks remain necessary. The shared graph's link-extraction boundaries also remain in effect: for example, external links and paths escaping the scan root are not graph references, and unrecognized headings produce untyped edges. See [Configuring an OKF Profile](/docs/okf-profile.md) and [OKF Profile Format](/docs/okf-profile-format.md).
+Passing establishes the implemented structural checks over the selected files and loaded profile. It does not prove that a source is accepted, that a link represents valid semantic provenance, that a requirement is satisfied, or that code conforms to documentation. Human review and any domain-specific acceptance checks remain necessary. The shared graph's link-extraction boundaries also remain in effect: for example, external links and paths escaping the scan root are not graph references, and unrecognized headings produce untyped edges only to indexed concepts. See [Configuring an OKF Profile](/docs/okf-profile.md) and [OKF Profile Format](/docs/okf-profile-format.md).

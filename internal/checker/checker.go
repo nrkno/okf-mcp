@@ -197,6 +197,10 @@ func Run(ctx context.Context, opts Options) Report {
 	}
 	r.ProfilePath = displayPath(root, profilePath)
 	profileInput, err := readInput(profilePath)
+	if cancelErr := ctx.Err(); cancelErr != nil {
+		r.fail(cancelErr)
+		return r
+	}
 	profileMissing := os.IsNotExist(err) && !r.ProfileRequired
 	if err != nil && !profileMissing {
 		r.fail(fmt.Errorf("read profile %s: %w", r.ProfilePath, err))
@@ -206,6 +210,10 @@ func Run(ctx context.Context, opts Options) Report {
 	knownTypes := opts.KnownTypes
 	if !profileMissing {
 		prof, err = profile.ParseStrict(profileInput.data)
+		if cancelErr := ctx.Err(); cancelErr != nil {
+			r.fail(cancelErr)
+			return r
+		}
 		if err != nil {
 			r.add(Finding{Code: "PROFILE_INVALID", Severity: "error", File: r.ProfilePath, Message: err.Error(), Blocking: true})
 			r.Status = "violations"
@@ -263,6 +271,10 @@ func Run(ctx context.Context, opts Options) Report {
 		r.fail(err)
 		return r
 	}
+	if err := ctx.Err(); err != nil {
+		r.fail(err)
+		return r
+	}
 	r.Files = files
 	r.Summary.Files = len(files)
 	r.Summary.Documents = len(docPaths)
@@ -281,7 +293,8 @@ func Run(ctx context.Context, opts Options) Report {
 		}
 		inputs[path], contents[path] = captured, captured.data
 	}
-	r.InputSHA256 = digest(profileInput.data, files, contents)
+	resources := resourceSnapshot{root: root, entries: make(map[string]fs.FileInfo)}
+	r.InputSHA256 = digest(profileInput.data, files, contents, resources.entries)
 	r.TypeVocabularyChecked = len(knownTypes) > 0
 	if !r.TypeVocabularyChecked {
 		r.ChecksSkipped = append(r.ChecksSkipped, SkippedCheck{Check: "type_vocabulary", Reason: "profile_missing"})
@@ -319,6 +332,10 @@ func Run(ctx context.Context, opts Options) Report {
 		} else if opts.Mode != Graph {
 			findings, err = validator.ValidateReservedContent(path, path, contents[path])
 		}
+		if cancelErr := ctx.Err(); cancelErr != nil {
+			r.fail(cancelErr)
+			return r
+		}
 		if err != nil {
 			r.fail(err)
 			return r
@@ -346,10 +363,11 @@ func Run(ctx context.Context, opts Options) Report {
 	}
 	if opts.Mode != Documents && !docErrors {
 		idx := index.New(root, scanOpts, prof)
-		if err := idx.RebuildFromSnapshot(contents); err != nil {
+		if err := idx.RebuildFromSnapshotContext(ctx, contents, resources.lookup); err != nil {
 			r.fail(fmt.Errorf("build captured index: %w", err))
 			return r
 		}
+		r.InputSHA256 = digest(profileInput.data, files, contents, resources.entries)
 		if err := checkInventory(files, docPaths, idx); err != nil {
 			r.fail(err)
 			return r
@@ -358,6 +376,10 @@ func Run(ctx context.Context, opts Options) Report {
 		g := idx.Graph()
 		if prof != nil {
 			for _, inv := range prof.Invariants {
+				if err := ctx.Err(); err != nil {
+					r.fail(err)
+					return r
+				}
 				matched := 0
 				for _, node := range g.Nodes {
 					if inv.SourceType == "*" || inv.SourceType == node.Type {
@@ -367,7 +389,16 @@ func Run(ctx context.Context, opts Options) Report {
 				r.InvariantMatches = append(r.InvariantMatches, InvariantMatch{ID: inv.ID, SourceType: inv.SourceType, Matched: matched})
 			}
 		}
-		for _, f := range g.Integrity().Findings {
+		if err := ctx.Err(); err != nil {
+			r.fail(err)
+			return r
+		}
+		integrity := g.Integrity()
+		if err := ctx.Err(); err != nil {
+			r.fail(err)
+			return r
+		}
+		for _, f := range integrity.Findings {
 			switch f.Check {
 			case "dangling", "profile_violations", "cardinality_violation":
 				r.add(Finding{Code: f.Check, Severity: f.Severity, File: f.Source, Target: f.Target, Heading: f.Heading, Message: f.Message, Blocking: true})
@@ -387,6 +418,10 @@ func Run(ctx context.Context, opts Options) Report {
 		}
 	}
 	if err := unchanged(ctx, root, scope, scanOpts, files, inputs, profilePath, profileInput, profileMissing, singleFile); err != nil {
+		r.fail(err)
+		return r
+	}
+	if err := resources.unchanged(ctx); err != nil {
 		r.fail(err)
 		return r
 	}
@@ -562,12 +597,25 @@ func displayPath(root, path string) string {
 	return filepath.ToSlash(rel)
 }
 
-func digest(profileData []byte, files []string, contents map[string][]byte) string {
+func digest(profileData []byte, files []string, contents map[string][]byte, resources map[string]fs.FileInfo) string {
 	h := sha256.New()
 	// Hash writes cannot fail.
 	_, _ = fmt.Fprintf(h, "profile\x00%x\x00", sha256.Sum256(profileData))
 	for _, path := range files {
 		_, _ = fmt.Fprintf(h, "%s\x00%x\x00", filepath.ToSlash(path), sha256.Sum256(contents[path]))
+	}
+	for _, path := range resourcePaths(resources) {
+		// The graph uses only existence and kind for ordinary navigation.
+		// Resource content is not read or represented as a concept. Keep the
+		// fingerprint portable across checkouts by excluding inode/time data.
+		kind := "missing"
+		if info := resources[path]; info != nil {
+			kind = "file"
+			if info.IsDir() {
+				kind = "directory"
+			}
+		}
+		_, _ = fmt.Fprintf(h, "resource\x00%s\x00%s\x00", filepath.ToSlash(path), kind)
 	}
 	return fmt.Sprintf("%x", h.Sum(nil))
 }

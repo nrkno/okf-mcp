@@ -205,14 +205,15 @@ func TestBuild_DanglingReference(t *testing.T) {
 
 func TestBuild_NoPhantomNodes(t *testing.T) {
 	dir := t.TempDir()
-	// a.md links to b.md which has no frontmatter/type.
-	a := writeDoc(t, dir, "a.md", "type: A\n", "# A\nSee [b](b.md).\n")
+	// A declared relationship cannot turn a file with no type into a concept.
+	prof := loadProfile(t, dir, "version: '1.0'\nrelationships:\n  - name: references\n    heading_aliases: [References]\n")
+	a := writeDoc(t, dir, "a.md", "type: A\n", "# A\n## References\nSee [b](b.md).\n")
 	if err := os.WriteFile(filepath.Join(dir, "b.md"), []byte("# B\n"), 0o644); err != nil {
 		t.Fatalf("write b.md: %v", err)
 	}
 	docs := []parser.Doc{parseFixture(t, dir, a)}
 
-	g := Build(docs, dir, profile.Default())
+	g := Build(docs, dir, prof)
 	if _, ok := g.Nodes["b.md"]; ok {
 		t.Error("b.md should not be a node")
 	}
@@ -395,7 +396,7 @@ func TestBuildSupersededRels(t *testing.T) {
 		wantRels []string
 	}{
 		{
-			name: "nil profile",
+			name:     "nil profile",
 			wantRels: nil,
 		},
 		{

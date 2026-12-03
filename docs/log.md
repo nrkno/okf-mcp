@@ -3,12 +3,16 @@ type: Log
 title: Documentation Change Log
 description: Chronological record of changes to the docs/ bundle for plattform-okf-mcp.
 tags: [changelog, log, okf, multi-bundle]
-timestamp: 2026-12-03T13:22:05Z
+timestamp: 2026-12-03T14:01:46Z
 ---
 
 # Directory Update Log
 
 ## 2026-12-03
+
+**Update**: [CI Documentation Validation](/docs/ci-validation.md), [Configuring an OKF Profile](/docs/okf-profile.md), [OKF Profile Format](/docs/okf-profile-format.md), [MCP Tools Reference](/docs/tools.md), [Architecture](/docs/architecture.md), `AGENTS.md`, `skills/okf-authoring/references/profile-format.md` — Distinguish indexed concept relationships from ordinary resource navigation; document file-fragment resolution, missing-target failures, captured resource observations and unchanged-input limits. Bound active validation workers while preserving cooperative timeout semantics. Explain authoritative GitLab inputs and the real repository documentation CI gate.
+
+**Update**: `.okf-profile.yaml`, `.github/workflows/action.yml` — Declare the canonical published documentation types alongside the existing engineering vocabulary without weakening relationships or invariants. Run full profile-required validation of this repository's actual documentation through the packaged Action, in addition to the positive and negative fixtures.
 
 **Update**: [MCP Tools Reference](/docs/tools.md), [Configuration](/docs/configuration.md), [Architecture](/docs/architecture.md), [CI Documentation Validation](/docs/ci-validation.md), [Configuring an OKF Profile](/docs/okf-profile.md), [OKF Profile Format](/docs/okf-profile-format.md), [OKF Standard](/docs/okf-standard.md), [Portable OKF Authoring Skill](/docs/okf-authoring.md), `README.md`, `AGENTS.md`, `skills/okf-authoring/` — Make MCP validation default to all applicable checks, document the explicit `doc` selection and retained `docs` alias, and require that selection for single-file and caller-vocabulary inputs. Explain the nonblocking missing-profile warning in MCP all/graph results and its document-only suggestion, while preserving strict profile requirements and CLI/CI mode behavior. Synchronize portable references and examples.
 

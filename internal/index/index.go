@@ -2,6 +2,7 @@
 package index
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -137,8 +138,17 @@ func (idx *Index) Rebuild() error {
 // Files without a non-empty type remain unindexed (I-3).
 // The caller must not mutate contents while this method runs.
 func (idx *Index) RebuildFromSnapshot(contents map[string][]byte) error {
+	return idx.RebuildFromSnapshotContext(context.Background(), contents, nil)
+}
+
+// RebuildFromSnapshotContext adds cooperative cancellation and an optional
+// resource lookup to RebuildFromSnapshot. It never publishes a partial graph.
+func (idx *Index) RebuildFromSnapshotContext(ctx context.Context, contents map[string][]byte, resources graph.ResourceLookup) error {
 	paths := make([]string, 0, len(contents))
 	for path := range contents {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		if path == "." || filepath.IsAbs(path) || filepath.Clean(path) != path ||
 			path == ".." || strings.HasPrefix(path, ".."+string(filepath.Separator)) || filepath.Ext(path) != ".md" {
 			return fmt.Errorf("index: invalid snapshot path %q", path)
@@ -150,6 +160,9 @@ func (idx *Index) RebuildFromSnapshot(contents map[string][]byte) error {
 	var docs []parser.Doc
 	var reserved []ReservedFile
 	for _, path := range paths {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		data := contents[path]
 		switch filepath.Base(path) {
 		case "index.md", "log.md":
@@ -168,8 +181,11 @@ func (idx *Index) RebuildFromSnapshot(contents map[string][]byte) error {
 		}
 	}
 	setBundles(docs, reserved)
-	g, err := graph.BuildSnapshot(docs, idx.dir, idx.profile, contents)
+	g, err := graph.BuildSnapshotContext(ctx, docs, idx.dir, idx.profile, contents, resources)
 	if err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
 		return err
 	}
 	idx.replace(docs, reserved, g)

@@ -3,7 +3,7 @@ type: Architecture
 title: Architecture
 description: Internal structure of okf-mcp — packages, design invariants, the weighted scoring model used by get_doc, the multi-bundle support (--enable-hidden, bundle field, multi-log aggregation), and the graph projection over OKF documents (--profile, relationship classification, link extraction).
 tags: [architecture, scanner, parser, index, matcher, validator, logparser, graph, linkextract, profile, mcp, scoring, multi-bundle, hidden, projection]
-timestamp: 2026-12-03T13:22:05Z
+timestamp: 2026-12-03T14:01:46Z
 ---
 
 # Architecture
@@ -87,7 +87,7 @@ Runs the native blocking validation contract. `Run(ctx, opts)` selects all, docu
 
 The checker loads any selected profile strictly, inventories every selected Markdown file independently of parsing, captures input bytes and reuses the parser/validator/index/graph implementation. Complete validation combines document errors/warnings with required dangling checks and, when a profile is available, endpoint/cardinality checks. Orphan and superseded-dependency findings are nonblocking advisories. The `blocking` flag determines failure. Focused modes retain their concern and prerequisites. Missing automatic discovery is optional for all/docs/graph; explicit paths, profile-only mode and `RequireProfile` require a profile. `checks_skipped` makes unavailable profile checks explicit, while an existing malformed profile still fails. MCP `validate_doc` invokes the same checker, defaults to all, and accepts focused `doc` (or `docs`), profile and graph selections. It returns tool-level `isError` for violations/incomplete results. The MCP adapter adds a nonblocking `PROFILE_MISSING` warning for an absent optional profile in all/graph results, pointing to `type: doc` for intentional document-only validation; CLI reports and explicit doc/docs selection omit that warning.
 
-Before success, the checker verifies that the profile, file inventory and file contents still match the captured inputs. This is captured-byte evaluation with observed before/after consistency checks, not an atomic filesystem snapshot or a guarantee against edits after the run; CI should validate an immutable checkout. Reports include `mode`, `complete`, `checks_completed`, scope, file counts, input digest, findings and invariant match counts. No MCP subprocess, response parser or parallel vocabulary list is needed. `cmd/okf-mcp/validation.go` handles text/JSON output and the deadline. See [CI Documentation Validation](/docs/ci-validation.md) for the public contract and migration.
+Before success, the checker verifies that the profile, file inventory and file contents still match the captured inputs. It also captures/rechecks existence and metadata for ordinary resource links, without reading resource contents. The input digest includes portable resource path/existence/kind observations. This is captured-byte evaluation with observed before/after consistency checks, not an atomic filesystem snapshot or a guarantee against edits after the run; CI should validate an immutable checkout. Reports include `mode`, `complete`, `checks_completed`, scope, file counts, input digest, findings and invariant match counts. No MCP subprocess, response parser or parallel vocabulary list is needed. `cmd/okf-mcp/validation.go` handles text/JSON output and the deadline, with at most two active workers per process. The deadline includes admission wait, and timed-out workers retain capacity until they return. Checker/index/graph boundaries cooperate with cancellation; synchronous reads and parsing cannot be forcibly interrupted. See [CI Documentation Validation](/docs/ci-validation.md) for the public contract and migration.
 
 ### `internal/logparser`
 
@@ -102,7 +102,8 @@ Parses the body of `log.md` (after frontmatter) into structured `LogEntry` slice
 Builds and queries the directed graph projection over OKF documents.
 
 - `Build(docs []parser.Doc, dir string, prof *profile.Profile) *Graph` — reads each document body from disk, extracts links via `linkextract.Extract()`, classifies each link against the profile, resolves target paths, populates nodes and adjacency maps, and records dangling references.
-- `BuildSnapshot(docs, dir, prof, contents)` — builds the same projection from captured bytes and rejects missing or invalid captured inputs, for blocking CLI checks.
+- `BuildSnapshot(docs, dir, prof, contents)` — builds from captured bytes, recognizing ordinary resources only if present in that snapshot; rejects missing or invalid captured concept inputs without reading disk.
+- `BuildSnapshotContext(ctx, docs, dir, prof, contents, resources)` — adds cooperative cancellation and an explicit resource lookup. The blocking checker uses this path through `RebuildFromSnapshotContext`, capturing resource metadata for its final consistency check.
 - `Concept(filePath string) (*Node, bool)` — looks up a concept by relative path.
 - `Search(query, typeFilter, tagFilter)` — scored text search over concepts using `internal/matcher`.
 - `Outgoing(filePath, typeFilter)` / `Incoming(filePath, typeFilter)` — edge lookups.
@@ -113,12 +114,15 @@ Builds and queries the directed graph projection over OKF documents.
 
 The graph is derived entirely from OKF source documents (I-20). It is rebuilt on every `Index.Rebuild()` and swapped atomically with the doc slice under the same mutex.
 
+Declared relationship headings require indexed concept endpoints. Other headings produce `untyped` edges to indexed concepts, permit ordinary navigation to other existing local files/directories without edges, and report missing local targets as dangling. Resource existence never satisfies a declared relationship or its cardinality rules. Live navigation tolerates resource inspection failures as dangling; blocking validation preserves them as inability to complete. Resource inspection uses `scanner.InspectResource` with root-confined filesystem operations and rejects symlink components and special files.
+
 ### `internal/linkextract`
 
 Extracts Markdown links from document body content using AST parsing.
 
 - `Extract(body string, docDir string, corpusRoot string) []ExtractedLink` — parses the Markdown body with `goldmark`, walks the AST for `Link` nodes, determines the nearest ancestor heading, resolves relative targets against `docDir`, and verifies the resolved path remains inside `corpusRoot` (I-30).
 - Skips links inside code blocks, code spans, HTML blocks, escaped links, external URLs, anchor-only targets, and mailto links.
+- Strips query/fragment suffixes from file links and decodes URL-encoded paths; preserves the raw destination for diagnostics. It does not validate section identifiers. A malformed local escape is retained as a literal path rather than silently erasing the link.
 - Heading normalization (lowercase, strip formatting, collapse whitespace) is applied before profile matching.
 
 A link whose resolved path escapes `corpusRoot` is silently dropped — it is not returned, not recorded as a node, edge, or dangling reference (I-30).
@@ -161,11 +165,11 @@ The thirty-one invariants are the correctness contracts the implementation uphol
 | I-18 | `--enable-hidden` defaults to off. When off, the scanner behavior is byte-identical to pre-flag behavior (all dot-dirs skipped). |
 | I-19 | VCS directories (`.git`, `.hg`, `.svn`) are always skipped regardless of `--enable-hidden`. |
 | I-20 | Every node and edge in the graph is derived from an OKF source document. No graph mutation API exists. |
-| I-21 | Two consecutive `Rebuild`s on an identical corpus produce identical graph output (same nodes, same edges, same ordering). |
+| I-21 | Two consecutive `Rebuild`s on identical documents and local resource state produce identical graph output (same nodes, same edges, same ordering). |
 | I-22 | Every node in the graph corresponds to an indexed document (one that passed the parser gate: has frontmatter with non-empty `type`). |
-| I-23 | Every edge endpoint references a valid indexed document or is recorded as a dangling reference with source file, raw target, and heading context. |
+| I-23 | Every graph edge joins indexed concepts. A declared relationship whose target is not indexed is recorded as dangling with source file, raw target and heading context; an existing resource cannot satisfy it. |
 | I-24 | For every edge A→B with type T, querying B's incoming relationships returns A with type `inverse(T)`. Inverse edges are derived, not stored as separate facts. |
-| I-25 | Links under unrecognized headings (no profile heading match) are recorded as `untyped` relationships, not discarded. |
+| I-25 | Under unrecognized headings, links to indexed concepts are `untyped` relationships. Links to other existing local regular files/directories are ordinary navigation and create no graph edges; missing local targets are dangling. |
 | I-26 | With no profile loaded, all relationships are `untyped`. Graph tools still function: navigation, search, trace, context all work with untyped edges. Integrity queries that depend on profile rules return empty results with a note that no profile is loaded. |
 | I-27 | All file paths in graph tool responses are relative to the scan root, consistent with I-1. |
 | I-28 | Graph tools handle zero-document and zero-edge corpora without panic. Empty graph returns empty results, not errors. |

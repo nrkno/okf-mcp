@@ -3,7 +3,7 @@ type: Configuration
 title: OKF Profile Format
 description: Complete reference for the .okf-profile.yaml relationship profile used by okf-mcp to classify Markdown links into typed graph edges and enforce graph integrity invariants.
 tags: [profile, okf, yaml, schema, graph, relationships, invariants]
-timestamp: 2026-12-03T13:22:05Z
+timestamp: 2026-12-03T14:01:46Z
 ---
 
 # OKF Profile Format
@@ -62,6 +62,14 @@ No two relationships may share the same normalized heading alias. If two relatio
 ### Inverse fallback
 
 If `inverse` is omitted or empty, the runtime inverse for that relationship is `"referenced_by"`.
+
+### Concept relationships and resource navigation
+
+A link to an indexed concept creates a graph edge. Its nearest heading selects a declared relationship, or `untyped` when no heading alias matches. Under a declared relationship heading, the target must be indexed: an existing resource, reserved `index.md`/`log.md`, directory or document outside the selected corpus cannot satisfy the relationship and is reported as dangling.
+
+Under other headings, links to existing local regular files or directories are ordinary navigation and create no graph edges. Missing local targets remain dangling. This permits documentation links to source, configuration and reserved files without turning those resources into concepts or counting them toward invariants. Selected malformed Markdown still fails document validation.
+
+File queries/fragments are removed for resolution, and URL-encoded path characters are decoded. `anchor.md#section` targets the same concept as `anchor.md`; section identifiers themselves are not checked. External and fragment-only links, code examples and paths escaping the scan root remain outside graph checks. Ordinary resource lookups are confined to that root and reject symlink components and special files during blocking validation.
 
 ### Source and target: follow the written link
 
@@ -268,4 +276,4 @@ Concept aliases remain descriptive metadata. They do not add accepted type spell
 
 For every mode, exit `0` means all applicable and required checks completed without blocking findings; `1` means violations; `2` means invalid usage or inability to complete. MCP `validate_doc` sets `isError: true` for either nonzero outcome and retains the structured report. Complete/docs validation blocks document errors and warnings, while notifications are informational. Complete/graph validation blocks required dangling, endpoint and invariant findings regardless of severity. Orphan and superseded-dependency findings are nonblocking advisories. The `blocking` field controls gate failure; severity alone does not.
 
-`--format json` emits `schema_version: 1`, `mode`, `status`, `complete`, `profile_required`, `profile_loaded`, `checks_completed`, `checks_skipped`, `type_vocabulary_checked`, findings and counts. MCP returns the same report as JSON text and `structuredContent`, with the requested `type`. `complete` concerns applicable/required checks, not unavailable optional profile rules. `input_sha256` identifies captured profile and selected file paths/content; before/after checks do not make capture atomic or cover later edits. Text CLI output goes to stderr. Use `--path` for the corpus and `--enable-hidden` for hidden descendants; VCS internals remain excluded. A positive `--timeout` defaults to `30s`. Structural success does not establish acceptance, semantic provenance, requirement satisfaction or merge protection.
+`--format json` emits `schema_version: 1`, `mode`, `status`, `complete`, `profile_required`, `profile_loaded`, `checks_completed`, `checks_skipped`, `type_vocabulary_checked`, findings and counts. MCP returns the same report as JSON text and `structuredContent`, with the requested `type`. `complete` concerns applicable/required checks, not unavailable optional profile rules. `input_sha256` identifies captured profile and selected file paths/content plus the paths/existence/kinds of ordinary resources consulted by graph resolution. Resource contents are not hashed or validated. Resource metadata and document inputs are rechecked before success; these checks do not make capture atomic or cover later edits. Text CLI output goes to stderr. Use `--path` for the corpus and `--enable-hidden` for hidden descendants; VCS internals remain excluded. A positive `--timeout` defaults to `30s`. Structural success does not establish acceptance, semantic provenance, requirement satisfaction or merge protection.

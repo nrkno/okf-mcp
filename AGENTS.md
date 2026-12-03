@@ -53,11 +53,11 @@ Every change must preserve these. When a change would break one, stop and escala
 - **I-18**: `--enable-hidden` defaults to off. When off, scanner behavior is byte-identical to pre-flag behavior (all dot-dirs skipped)
 - **I-19**: VCS directories (`.git`, `.hg`, `.svn`) are always skipped regardless of `--enable-hidden`
 - **I-20**: Every node and edge in the graph is derived from an OKF source document. No graph mutation API exists.
-- **I-21**: Two consecutive `Rebuild`s on an identical corpus produce identical graph output (same nodes, same edges, same ordering).
+- **I-21**: Two consecutive `Rebuild`s on identical documents and local resource state produce identical graph output (same nodes, same edges, same ordering).
 - **I-22**: Every node in the graph corresponds to an indexed document (one that passed the parser gate: has frontmatter with non-empty `type`).
-- **I-23**: Every edge endpoint references a valid indexed document or is recorded as a dangling reference with source file, raw target, and heading context.
+- **I-23**: Every graph edge joins indexed concepts. A declared relationship whose target is not indexed is recorded as dangling with source file, raw target and heading context; an existing resource cannot satisfy it.
 - **I-24**: For every edge A→B with type T, querying B's incoming relationships returns A with type `inverse(T)`. Inverse edges are derived, not stored as separate facts.
-- **I-25**: Links under unrecognized headings (no profile heading match) are recorded as `untyped` relationships, not discarded.
+- **I-25**: Under unrecognized headings, links to indexed concepts are `untyped` relationships. Links to other existing local regular files/directories are ordinary navigation and create no graph edges; missing local targets are dangling.
 - **I-26**: With no profile loaded, all relationships are `untyped`. Graph tools still function: navigation, search, trace, context all work with untyped edges. Integrity queries that depend on profile rules return empty results with a note that no profile is loaded.
 - **I-27**: All file paths in graph tool responses are relative to the scan root, consistent with I-1.
 - **I-28**: Graph tools handle zero-document and zero-edge corpora without panic. Empty graph returns empty results, not errors.
@@ -129,7 +129,7 @@ The full standard is in `docs/okf-standard.md` (queryable via `get_doc(topic="ok
 
 - Every `docs/*.md` file (except `index.md`) must have YAML frontmatter with a non-empty `type:` field
 - `index.md` has **no frontmatter** — required by OKF spec
-- Valid `type` values: `Architecture`, `Playbook`, `Configuration`, `API Reference`, `Metrics Reference`, `Log`
+- Canonical concept `type` values are declared in `.okf-profile.yaml`; extend that vocabulary with accepted new types in the same change as their documents. Reserved `log.md` uses `type: Log` separately from the concept vocabulary.
 - Tags: lowercase, hyphenated strings
 - Cross-links: bundle-relative paths (e.g. `/docs/file.md`)
 

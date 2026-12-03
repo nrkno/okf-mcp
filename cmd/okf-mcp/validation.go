@@ -27,16 +27,51 @@ func runValidation(opts checker.Options, format string, timeout time.Duration, s
 	return writeValidationReport(checkWithTimeout(signalCtx, opts, timeout), format, stdout, stderr)
 }
 
-// checkWithTimeout is shared by the CLI and MCP. The worker only reads captured
-// inputs; a buffered result lets it finish after a caller's deadline has elapsed.
+// A timed-out filesystem operation may not return immediately. Bound active
+// validation workers across all requests in this process, retaining admission
+// until the actual worker returns rather than until its caller stops waiting.
+const maxValidationWorkers = 2
+
+type validationExecutor struct {
+	permits chan struct{}
+}
+
+var validationWorkers = &validationExecutor{permits: make(chan struct{}, maxValidationWorkers)}
+
+// checkWithTimeout is shared by the CLI and MCP. The deadline covers admission
+// as well as execution.
 func checkWithTimeout(parent context.Context, opts checker.Options, timeout time.Duration) checker.Report {
+	return validationWorkers.run(parent, opts, timeout, checker.Run)
+}
+
+func (e *validationExecutor) run(parent context.Context, opts checker.Options, timeout time.Duration, check func(context.Context, checker.Options) checker.Report) checker.Report {
 	if timeout <= 0 {
 		return checker.Incomplete(opts, fmt.Errorf("validation timeout must be positive"))
 	}
 	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
+	if err := ctx.Err(); err != nil {
+		return checker.Incomplete(opts, err)
+	}
+	select {
+	case e.permits <- struct{}{}:
+	case <-ctx.Done():
+		return checker.Incomplete(opts, ctx.Err())
+	}
+	if err := ctx.Err(); err != nil {
+		<-e.permits
+		return checker.Incomplete(opts, err)
+	}
 	completed := make(chan checker.Report, 1)
-	go func() { completed <- checker.Run(ctx, opts) }()
+	go func() {
+		defer func() { <-e.permits }()
+		if err := ctx.Err(); err != nil {
+			completed <- checker.Incomplete(opts, err)
+			return
+		}
+		// Buffering lets a worker finish without an abandoned result receiver.
+		completed <- check(ctx, opts)
+	}()
 	var report checker.Report
 	select {
 	case report = <-completed:

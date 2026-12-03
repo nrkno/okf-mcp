@@ -16,14 +16,17 @@ spec:
     working-directory:
       type: string
       default: '.'
+      regex: '\A[^\x00\r\n]*\z'
       description: Validation root relative to the checked-out project.
     path:
       type: string
       default: '.'
+      regex: '\A[^\x00\r\n]*\z'
       description: Markdown corpus directory relative to the validation root.
     profile:
       type: string
       default: ''
+      regex: '\A[^\x00\r\n]*\z'
       description: Profile path relative to the validation root; empty means discovery.
     require-profile:
       type: string
@@ -43,6 +46,7 @@ spec:
     timeout:
       type: string
       default: 30s
+      regex: '\A[^\x00\r\n]*\z'
       description: Positive native validation timeout, such as 30s or 2m.
 ---
 "$[[ inputs.job-name ]]":
@@ -54,30 +58,6 @@ spec:
   variables:
     GOTOOLCHAIN: local
     GOWORK: 'off'
-    OKF_SOURCE_REF:
-      value: $[[ inputs.source-ref ]]
-      expand: false
-    OKF_WORKING_DIRECTORY:
-      value: $[[ inputs.working-directory ]]
-      expand: false
-    OKF_PATH:
-      value: $[[ inputs.path ]]
-      expand: false
-    OKF_PROFILE:
-      value: $[[ inputs.profile ]]
-      expand: false
-    OKF_REQUIRE_PROFILE:
-      value: $[[ inputs.require-profile ]]
-      expand: false
-    OKF_MODE:
-      value: $[[ inputs.mode ]]
-      expand: false
-    OKF_ENABLE_HIDDEN:
-      value: $[[ inputs.enable-hidden ]]
-      expand: false
-    OKF_TIMEOUT:
-      value: $[[ inputs.timeout ]]
-      expand: false
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
@@ -88,6 +68,39 @@ spec:
         printf 'okf-mcp: %s\n' "$1" >&2
         exit 2
       }
+      # Bind compile-time inputs after inherited CI/CD variables. The quoted
+      # here-document preserves literal shell characters. Input constraints
+      # exclude line breaks/NUL, and the prefix prevents a delimiter collision.
+      bind_inputs() {
+        IFS= read -r OKF_SOURCE_REF
+        IFS= read -r OKF_WORKING_DIRECTORY
+        IFS= read -r OKF_PATH
+        IFS= read -r OKF_PROFILE
+        IFS= read -r OKF_REQUIRE_PROFILE
+        IFS= read -r OKF_MODE
+        IFS= read -r OKF_ENABLE_HIDDEN
+        IFS= read -r OKF_TIMEOUT
+      }
+      bind_inputs <<'OKF_VALIDATION_INPUTS'
+      value:$[[ inputs.source-ref ]]
+      value:$[[ inputs.working-directory ]]
+      value:$[[ inputs.path ]]
+      value:$[[ inputs.profile ]]
+      value:$[[ inputs.require-profile ]]
+      value:$[[ inputs.mode ]]
+      value:$[[ inputs.enable-hidden ]]
+      value:$[[ inputs.timeout ]]
+      OKF_VALIDATION_INPUTS
+      OKF_SOURCE_REF=${OKF_SOURCE_REF#value:}
+      OKF_WORKING_DIRECTORY=${OKF_WORKING_DIRECTORY#value:}
+      OKF_PATH=${OKF_PATH#value:}
+      OKF_PROFILE=${OKF_PROFILE#value:}
+      OKF_REQUIRE_PROFILE=${OKF_REQUIRE_PROFILE#value:}
+      OKF_MODE=${OKF_MODE#value:}
+      OKF_ENABLE_HIDDEN=${OKF_ENABLE_HIDDEN#value:}
+      OKF_TIMEOUT=${OKF_TIMEOUT#value:}
+      export OKF_SOURCE_REF OKF_WORKING_DIRECTORY OKF_PATH OKF_PROFILE
+      export OKF_REQUIRE_PROFILE OKF_MODE OKF_ENABLE_HIDDEN OKF_TIMEOUT
       command -v setsid >/dev/null 2>&1 || fail 'setsid is unavailable'
       printf '%s\n' "${OKF_SOURCE_REF:-}" | grep -Eq '^[0-9a-f]{40}$' || fail 'source-ref must be a full lowercase commit SHA'
       test "${#OKF_SOURCE_REF}" -eq 40 || fail 'source-ref must be a full lowercase commit SHA'

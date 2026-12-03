@@ -3,7 +3,7 @@ type: Configuration
 title: Configuring an OKF Profile
 description: Create .okf-profile.yaml in your repository, configure okf-mcp in OpenCode, and verify typed Markdown relationships and graph constraints with complete examples.
 tags: [okf-profile, profile, configuration, yaml, relationships, invariants, opencode]
-timestamp: 2026-12-03T13:22:05Z
+timestamp: 2026-12-03T14:01:46Z
 ---
 
 # Configuring an OKF profile
@@ -104,7 +104,9 @@ The requirement has an outgoing `derived-from` edge to the anchor; the anchor's 
 
 Classification uses the nearest preceding heading, not a matching ancestor. A `### Notes` before the link changes it to `untyped` unless that heading is mapped. Unrecognized headings and links before any heading are `untyped`; type allow-list checks skip them. A minimum-count invariant catches missing or misclassified required links.
 
-Use plain file links. `anchor.md` resolves relative to the source document; `/docs/anchor.md` resolves from the scan root. Escaping paths are dropped. HTTP(S), mailto, and fragment-only links are skipped, as are links inside code blocks/spans. Targets must resolve to indexed documents or are reported as dangling. File fragments such as `anchor.md#section` are not stripped in this extractor, so avoid them for graph links. Counts are extracted links, not unique targets.
+`anchor.md` resolves relative to the source document; `/docs/anchor.md` resolves from the scan root. `anchor.md#section` resolves to the same file: query/fragment suffixes are stripped and URL-encoded path characters are decoded, without checking whether that section exists. Escaping paths, external URLs and fragment-only links are skipped, as are links inside code blocks/spans.
+
+Under a declared relationship heading, targets must resolve to indexed concepts or are reported as dangling; existing resource files cannot satisfy an invariant. Under other headings, links to indexed concepts are `untyped`, while links to other existing local files, reserved documents or directories are ordinary navigation without graph edges. Missing local targets remain dangling. Counts are extracted concept links, not unique targets. See [Local link policy](/docs/ci-validation.md#scope-and-required-checks) for selection and resource-checking limits.
 
 ## 4. Verify through the harness
 
