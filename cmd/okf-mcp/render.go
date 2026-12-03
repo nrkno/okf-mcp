@@ -18,7 +18,7 @@ import (
 // interruptible while a worker captures, renders and publishes output. Returning
 // on interruption may leave a worker blocked in I/O; main immediately exits with
 // this status, terminating that worker. Do not reuse this boundary in a server.
-func runRendering(opts checker.Options, format string, timeout time.Duration, stdout, stderr io.Writer) int {
+func runRendering(opts checker.Options, presentation render.Options, timeout time.Duration, stdout, stderr io.Writer) int {
 	// Go normally terminates on a broken stdout/stderr pipe before Write can
 	// return EPIPE. Keep output failures on the documented exit-2 path instead.
 	pipeSignal := make(chan os.Signal, 1)
@@ -28,7 +28,7 @@ func runRendering(opts checker.Options, format string, timeout time.Duration, st
 	defer stop()
 	completed := make(chan int, 1)
 	go func() {
-		completed <- renderToStreams(signalCtx, opts, format, timeout, stdout, stderr)
+		completed <- renderToStreams(signalCtx, opts, presentation, timeout, stdout, stderr)
 	}()
 	select {
 	case status := <-completed:
@@ -46,11 +46,11 @@ func runRendering(opts checker.Options, format string, timeout time.Duration, st
 // renderToStreams owns every potentially blocking output write. The timeout
 // applies to capture and in-memory rendering; explicit interruption is observed
 // by runRendering throughout publication to stdout and stderr as well.
-func renderToStreams(parent context.Context, opts checker.Options, format string, timeout time.Duration, stdout, stderr io.Writer) int {
+func renderToStreams(parent context.Context, opts checker.Options, presentation render.Options, timeout time.Duration, stdout, stderr io.Writer) int {
 	if parent.Err() != nil {
 		return 2
 	}
-	if err := render.ValidateFormat(format); err != nil {
+	if err := render.ValidateOptions(presentation); err != nil {
 		_, _ = fmt.Fprintf(stderr, "okf-mcp: %v\n", err)
 		return 2
 	}
@@ -73,11 +73,11 @@ func renderToStreams(parent context.Context, opts checker.Options, format string
 			completed <- result{err: err}
 			return
 		}
-		data, err := render.Render(ctx, snapshot.Graph, render.Options{
-			Format: format, Scope: snapshot.Scope, ProfileLoaded: snapshot.ProfileLoaded,
-			ProfilePath: snapshot.ProfilePath, InputSHA256: snapshot.InputSHA256,
-			Unindexed: snapshot.Unindexed, Reserved: snapshot.Reserved,
-		})
+		outputOpts := presentation
+		outputOpts.Scope, outputOpts.ProfileLoaded = snapshot.Scope, snapshot.ProfileLoaded
+		outputOpts.ProfilePath, outputOpts.InputSHA256 = snapshot.ProfilePath, snapshot.InputSHA256
+		outputOpts.Unindexed, outputOpts.Reserved = snapshot.Unindexed, snapshot.Reserved
+		data, err := render.Render(ctx, snapshot.Graph, outputOpts)
 		completed <- result{snapshot: snapshot, data: data, err: err}
 	}()
 	var out result
@@ -115,10 +115,33 @@ func renderToStreams(parent context.Context, opts checker.Options, format string
 	for _, group := range snapshot.Graph.OutEdges {
 		edges += len(group)
 	}
-	fmt.Fprintf(&diagnostics, "okf-mcp: exported %d concepts, %d relationships and %d dangling references from %q (%d non-concept and %d reserved files excluded); export is not validation, use --validate for enforcement\n",
+	fmt.Fprintf(&diagnostics, "okf-mcp: captured %d concepts, %d relationships and %d dangling references from %q (%d non-concept and %d reserved files excluded)\n",
 		len(snapshot.Graph.Nodes), edges, len(snapshot.Graph.Dangling), snapshot.Scope, len(snapshot.Unindexed), len(snapshot.Reserved))
+	if presentation.Format == "html" || (presentation.View != "" && presentation.View != "full") ||
+		presentation.Focus != "" || len(presentation.Types) > 0 || len(presentation.Relationships) > 0 {
+		fmt.Fprintln(&diagnostics, "okf-mcp: view selection and included/excluded counts are recorded in the artifact")
+	}
+	fmt.Fprintln(&diagnostics, "okf-mcp: export is not validation; use --validate for enforcement")
 	if _, err := io.WriteString(stderr, diagnostics.String()); err != nil {
 		return 2
 	}
 	return 0
+}
+
+// renderValues accepts both repeated flags and comma-separated canonical names.
+// Empty components are errors, so a typo cannot silently broaden a selection.
+type renderValues []string
+
+func (v *renderValues) String() string { return strings.Join(*v, ",") }
+
+func (v *renderValues) Set(raw string) error {
+	values := strings.Split(raw, ",")
+	for i, value := range values {
+		values[i] = strings.TrimSpace(value)
+		if values[i] == "" {
+			return fmt.Errorf("expected non-empty comma-separated canonical names")
+		}
+	}
+	*v = append(*v, values...)
+	return nil
 }

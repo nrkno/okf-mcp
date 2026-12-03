@@ -21,6 +21,7 @@ import (
 	"github.com/nrkno/plattform-okf-mcp/internal/matcher"
 	"github.com/nrkno/plattform-okf-mcp/internal/parser"
 	"github.com/nrkno/plattform-okf-mcp/internal/profile"
+	"github.com/nrkno/plattform-okf-mcp/internal/render"
 	"github.com/nrkno/plattform-okf-mcp/internal/scanner"
 )
 
@@ -1014,7 +1015,13 @@ func main() {
 	validateProfile := flag.Bool("validate-profile", false, "Validate profile schema and rule references only")
 	validateGraph := flag.Bool("validate-graph", false, "Validate graph integrity, using profile rules when available")
 	renderFlag := flag.Bool("render", false, "Export the documentation graph, then exit (does not enforce validation)")
-	renderFormat := flag.String("render-format", "mermaid", "Graph export format: mermaid, text, dot or json (requires --render)")
+	renderFormat := flag.String("render-format", "mermaid", "Graph export format: mermaid, text, dot, json or html (requires --render)")
+	renderView := flag.String("render-view", "", "Graph view: full, semantic, overview, bundles or focused (default full; html defaults to overview)")
+	renderFocus := flag.String("render-focus", "", "Center concept's cwd-relative path (implies focused view)")
+	renderDepth := flag.Int("render-depth", 1, "Focus neighborhood distance, 0-20 in both directions (requires --render-focus)")
+	var renderTypes, renderRelationships renderValues
+	flag.Var(&renderTypes, "render-type", "Exact concept types, comma-separated or repeated (requires --render)")
+	flag.Var(&renderRelationships, "render-relationship", "Exact relationship names, comma-separated or repeated; includes untyped (requires --render)")
 	requireProfile := flag.Bool("require-profile", false, "Require a valid profile; never skip profile-dependent checks when absent")
 	validatePath := flag.String("path", ".", "Validation or rendering corpus directory within cwd (links remain relative to cwd)")
 	enableHidden := flag.Bool("enable-hidden", false, "Traverse hidden directories (except .git, .hg, .svn)")
@@ -1031,6 +1038,9 @@ func main() {
 		_, _ = fmt.Fprintln(out, "  okf-mcp --validate --path docs --require-profile")
 		_, _ = fmt.Fprintln(out, "  okf-mcp --render --path docs > graph.mmd")
 		_, _ = fmt.Fprintln(out, "  okf-mcp --render --path docs --render-format json > graph.json")
+		_, _ = fmt.Fprintln(out, "  okf-mcp --render --path docs --render-format html > graph.html")
+		_, _ = fmt.Fprintln(out, "  okf-mcp --render --path docs --render-view overview > overview.mmd")
+		_, _ = fmt.Fprintln(out, "  okf-mcp --render --render-focus docs/example.md --render-depth 1")
 	}
 	flag.Parse()
 
@@ -1062,11 +1072,25 @@ func main() {
 			fmt.Fprintln(os.Stderr, "okf-mcp: --render cannot be combined with validation modes, --format or positional arguments; use --render-format to select the graph format")
 			os.Exit(2)
 		}
-		os.Exit(runRendering(opts, *renderFormat, *timeout, os.Stdout, os.Stderr))
+		if visited["render-depth"] && *renderFocus == "" {
+			fmt.Fprintln(os.Stderr, "okf-mcp: --render-depth requires --render-focus")
+			os.Exit(2)
+		}
+		depth := 0
+		if *renderFocus != "" {
+			depth = *renderDepth
+		}
+		presentation := render.Options{
+			Format: *renderFormat, View: *renderView, Types: renderTypes,
+			Relationships: renderRelationships, Focus: *renderFocus, Depth: depth,
+		}
+		os.Exit(runRendering(opts, presentation, *timeout, os.Stdout, os.Stderr))
 	}
-	if visited["render-format"] {
-		fmt.Fprintln(os.Stderr, "okf-mcp: --render-format requires --render")
-		os.Exit(2)
+	for _, name := range []string{"render-format", "render-view", "render-type", "render-relationship", "render-focus", "render-depth"} {
+		if visited[name] {
+			fmt.Fprintf(os.Stderr, "okf-mcp: --%s requires --render\n", name)
+			os.Exit(2)
+		}
 	}
 	if count > 1 || flag.NArg() != 0 {
 		r := checker.Incomplete(opts, fmt.Errorf("select exactly one validation mode and no positional arguments"))

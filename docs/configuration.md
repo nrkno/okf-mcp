@@ -3,7 +3,7 @@ type: Configuration
 title: Configuration
 description: How to register okf-mcp in MCP hosts and configure repository profiles, CLI flags, working directories, graph validation and graph rendering.
 tags: [configuration, mcp, opencode, claude, permissions, client-setup, multi-bundle, hidden, okf-profile]
-timestamp: 2026-12-03T14:32:19Z
+timestamp: 2026-12-03T16:22:40Z
 ---
 
 # Configuration
@@ -25,7 +25,12 @@ Flags:
   -validate-profile Validate profile schema and rule references, then exit
   -validate-graph   Validate graph prerequisites and relationships, then exit
   -render           Export the documentation graph, then exit
-  -render-format string Graph output: mermaid, text, dot or json (default "mermaid")
+  -render-format string Graph output: mermaid, text, dot, json or html (default "mermaid")
+  -render-view string   View: full, semantic, overview, bundles or focused
+  -render-type value    Exact concept types; comma-separated or repeated
+  -render-relationship value Exact relationship names; comma-separated or repeated
+  -render-focus string  Cwd-relative concept path; implies focused view
+  -render-depth int     Focus neighborhood distance, 0-20 (default 1)
   -path string      Validation or rendering directory within cwd (default ".")
   -enable-hidden    Traverse hidden directories (except .git, .hg, .svn)
   -profile string   Path to an OKF relationship profile YAML file
@@ -67,16 +72,24 @@ All validation modes share these exit codes:
 
 ### Rendering mode
 
-`--render` exports the selected graph. `--render-format` accepts `mermaid` (default), `text`, `dot` or `json`. The artifact goes to stdout and diagnostics to stderr. `--path`, `--profile`, `--require-profile`, `--enable-hidden` and `--timeout` apply to rendering as well as validation.
+`--render` exports the selected graph. `--render-format` accepts `mermaid` (default), `text`, `dot`, `json` or `html`. The artifact goes to stdout and diagnostics to stderr. `--path`, `--profile`, `--require-profile`, `--enable-hidden` and `--timeout` apply to rendering as well as validation.
 
 ```bash
 okf-mcp --render --path docs > okf-graph.mmd
 okf-mcp --render --path docs --render-format json > okf-graph.json
+okf-mcp --render --path docs --render-format html > okf-graph.html
+okf-mcp --render --path docs --render-view overview > okf-overview.mmd
 ```
+
+`--render-view` accepts `full`, `semantic`, `overview`, `bundles` or `focused`. Existing formats default to `full`; HTML defaults to `overview`, with interactive search and navigation in a self-contained offline file. The semantic view requires a loaded profile and includes classified relationships without asserting their validity.
+
+`--render-type` and `--render-relationship` accept exact canonical values as comma-separated lists or repeated flags. Whitespace around values is trimmed; empty components are errors. `--render-focus` selects an indexed cwd-relative concept path and implies the focused view. `--render-depth` requires a focus, accepts `0` through `20`, and defaults to `1`; neighborhood traversal follows both directions while preserving authored edge direction. Unknown focus paths and incompatible options fail with exit `2`.
+
+Filters select from a fully captured graph, with original, included and excluded counts. They do not change link resolution or create dangling references. The existing complete JSON export remains schema `1`; selected views use schema `2`, preserving canonical concept and occurrence records alongside a separate display projection. HTML embeds only the CLI-selected graph; browser controls cannot recover CLI-excluded facts, and hiding embedded metadata does not remove it from the file.
 
 Rendering exits `0` after a successful export and `2` for invalid usage or inability to produce the artifact. It does not use validation exit `1`: dangling references, unknown concept types and profile invariant violations remain exportable. Empty graphs also succeed. Ordinary Markdown omitted by the parser gate is listed explicitly. Malformed frontmatter YAML in non-reserved files, an invalid profile, input/read failures and observed changes fail rendering. See [Documentation Graph Rendering](/docs/graph-rendering.md) for the full format and scope contract.
 
-Do not combine `--render` with a validation mode. `--render-format` requires `--render`; `--format` requires a validation mode. Select validation separately when the result must enforce documentation policy.
+Do not combine `--render` with a validation mode. All `--render-*` options require `--render`; `--format` requires a validation mode. Select validation separately when the result must enforce documentation policy.
 
 ### CI integration inputs
 

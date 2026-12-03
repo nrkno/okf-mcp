@@ -3,12 +3,16 @@ type: Log
 title: Documentation Change Log
 description: Chronological record of changes to the docs/ bundle for plattform-okf-mcp.
 tags: [changelog, log, okf, multi-bundle]
-timestamp: 2026-12-03T15:46:00Z
+timestamp: 2026-12-03T17:02:49Z
 ---
 
 # Directory Update Log
 
 ## 2026-12-03
+
+**Update**: [Documentation Graph Rendering](/docs/graph-rendering.md), `internal/render/html.go`, `internal/render/html/app.js`, `testdata/render-browser/` — Normalize script line endings before CSP hashing and embedding; retain group selection by view and semantic key across filtering; preserve keyboard focus during concept inspection. Add actual CLI/browser regressions for CRLF and bare-CR source builds, changed group positions, removed selections and continued keyboard navigation.
+
+**Update**: [Documentation Graph Rendering](/docs/graph-rendering.md), [Configuration](/docs/configuration.md), [Architecture](/docs/architecture.md), [Documentation Index](/docs/index.md), `README.md`, `AGENTS.md` — Add full, semantic, type overview, bundle and focused graph views; exact vocabulary filters; original/included/excluded counts; and an offline HTML explorer. Preserve the complete schema-1 export and authored provenance while introducing schema-2 selections with a separate display projection. Document capture-before-filter semantics, HTML data visibility, profile requirements and the unchanged separation from validation.
 
 **Update**: [CI Documentation Validation](/docs/ci-validation.md), [Documentation Graph Rendering](/docs/graph-rendering.md), [Architecture](/docs/architecture.md), `internal/scanner/scanner.go` — Ignore unrelated non-Markdown file symlinks in strict corpus scans; preserve rejection of Markdown symlinks, directory links, selected profile symlinks and referenced resource symlinks. Cover the shared scanner and CLI/MCP/render boundaries with regression tests.
 

@@ -21,6 +21,11 @@ import (
 // files that were read but are not graph concepts; neither list creates nodes.
 type Options struct {
 	Format        string
+	View          string
+	Types         []string
+	Relationships []string
+	Focus         string
+	Depth         int
 	Scope         string
 	ProfileLoaded bool
 	ProfilePath   string
@@ -32,10 +37,10 @@ type Options struct {
 // ValidateFormat rejects unsupported output formats before any corpus reads.
 func ValidateFormat(format string) error {
 	switch format {
-	case "", "mermaid", "text", "dot", "json":
+	case "", "mermaid", "text", "dot", "json", "html":
 		return nil
 	default:
-		return fmt.Errorf("unsupported render format %q (want mermaid, text, dot or json)", format)
+		return fmt.Errorf("unsupported render format %q (want mermaid, text, dot, json or html)", format)
 	}
 }
 
@@ -44,13 +49,17 @@ func ValidateFormat(format string) error {
 // derived query views, not additional facts. The caller must not mutate g or
 // opts while rendering. A successful export does not assert graph validity.
 func Render(ctx context.Context, g *graph.Graph, opts Options) ([]byte, error) {
-	if err := ValidateFormat(opts.Format); err != nil {
+	if err := ValidateOptions(opts); err != nil {
 		return nil, err
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	doc, err := collect(ctx, g, opts)
+	if err != nil {
+		return nil, err
+	}
+	doc, err = selectView(ctx, g, doc, opts)
 	if err != nil {
 		return nil, err
 	}
@@ -63,6 +72,8 @@ func Render(ctx context.Context, g *graph.Graph, opts Options) ([]byte, error) {
 		}
 	case "text":
 		data, err = renderText(ctx, doc)
+	case "html":
+		data, err = renderHTML(ctx, doc)
 	case "dot":
 		data, err = renderDiagram(ctx, doc, false)
 	default:
@@ -80,16 +91,17 @@ func Render(ctx context.Context, g *graph.Graph, opts Options) ([]byte, error) {
 // The JSON schema is deliberately independent of graph's internal maps and
 // reverse-edge representation. All collections are arrays, including when empty.
 type document struct {
-	SchemaVersion  int        `json:"schema_version"`
-	Scope          string     `json:"scope"`
-	ProfileLoaded  bool       `json:"profile_loaded"`
-	ProfilePath    string     `json:"profile_path"`
-	InputSHA256    string     `json:"input_sha256"`
-	Nodes          []node     `json:"nodes"`
-	Edges          []edge     `json:"edges"`
-	Dangling       []dangling `json:"dangling"`
-	UnindexedFiles []string   `json:"unindexed_files"`
-	ReservedFiles  []string   `json:"reserved_files"`
+	SchemaVersion  int           `json:"schema_version"`
+	Scope          string        `json:"scope"`
+	ProfileLoaded  bool          `json:"profile_loaded"`
+	ProfilePath    string        `json:"profile_path"`
+	InputSHA256    string        `json:"input_sha256"`
+	Nodes          []node        `json:"nodes"`
+	Edges          []edge        `json:"edges"`
+	Dangling       []dangling    `json:"dangling"`
+	UnindexedFiles []string      `json:"unindexed_files"`
+	ReservedFiles  []string      `json:"reserved_files"`
+	View           *viewMetadata `json:"view,omitempty"`
 }
 
 type node struct {
@@ -114,6 +126,8 @@ type dangling struct {
 	Target  string `json:"target"`
 	Heading string `json:"heading"`
 	Line    int    `json:"line"`
+	// Relation is presentation metadata; schema 1 retains its original shape.
+	Relation string `json:"-"`
 }
 
 func collect(ctx context.Context, g *graph.Graph, opts Options) (document, error) {
@@ -183,7 +197,13 @@ func collect(ctx context.Context, g *graph.Graph, opts Options) (document, error
 		if err := validStrings(ref.Target, ref.Heading); err != nil {
 			return d, err
 		}
-		d.Dangling = append(d.Dangling, dangling{ref.Source, ref.Target, ref.Heading, ref.Line})
+		relation := "untyped"
+		if g.Profile != nil {
+			if name, ok := g.Profile.ClassifyHeading(ref.Heading); ok {
+				relation = name
+			}
+		}
+		d.Dangling = append(d.Dangling, dangling{ref.Source, ref.Target, ref.Heading, ref.Line, relation})
 	}
 	slices.SortFunc(d.Dangling, func(a, b dangling) int {
 		return cmp.Or(strings.Compare(a.Source, b.Source), strings.Compare(a.Target, b.Target),
@@ -204,6 +224,9 @@ func validStrings(values ...string) error {
 }
 
 func renderText(ctx context.Context, d document) ([]byte, error) {
+	if d.View != nil {
+		return renderViewText(ctx, d)
+	}
 	var out strings.Builder
 	fmt.Fprintln(&out, "OKF document graph")
 	fmt.Fprintf(&out, "Scope: %q\nProfile loaded: %t\nProfile path: %q\nInput SHA-256: %q\n", d.Scope, d.ProfileLoaded, d.ProfilePath, d.InputSHA256)
@@ -251,6 +274,9 @@ func renderText(ctx context.Context, d document) ([]byte, error) {
 }
 
 func renderDiagram(ctx context.Context, d document, mermaid bool) ([]byte, error) {
+	if d.View != nil {
+		return renderViewDiagram(ctx, d, mermaid)
+	}
 	var out strings.Builder
 	comment := "  // "
 	quote := dotQuote
