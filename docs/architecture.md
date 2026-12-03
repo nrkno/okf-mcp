@@ -3,7 +3,7 @@ type: Architecture
 title: Architecture
 description: Internal structure of okf-mcp — packages, design invariants, the weighted scoring model used by get_doc, the multi-bundle support (--enable-hidden, bundle field, multi-log aggregation), and the graph projection and exports over OKF documents (--profile, relationship classification, link extraction, --render).
 tags: [architecture, scanner, parser, index, matcher, validator, logparser, graph, linkextract, profile, mcp, scoring, multi-bundle, hidden, projection, rendering]
-timestamp: 2026-12-03T14:32:19Z
+timestamp: 2026-12-03T14:56:56Z
 ---
 
 # Architecture
@@ -95,9 +95,9 @@ Before success, the checker verifies that the profile, file inventory and file c
 
 `Render(ctx, graph, opts)` produces Mermaid, text, Graphviz DOT or JSON bytes without filesystem or stream I/O. It orders concepts by path and authored edges by source, target, type, heading and body-relative line. It preserves duplicate links and excludes derived incoming views. Dangling references and omitted files are separate diagnostics; they do not become synthetic concept nodes. The JSON schema is independent of graph's internal maps and has `schema_version: 1`.
 
-The renderer escapes labels and comments for each output language, uses generated diagram identifiers, displays control characters visibly in human formats and rejects invalid UTF-8 instead of silently changing path identities. JSON retains metadata through JSON escaping. No external renderer, active diagram directive or clickable document link is generated. The graph is an export of authored structure, without a claim that its relationships are valid.
+The renderer escapes labels and comments for each output language, uses generated diagram identifiers, displays control characters visibly in human formats and rejects invalid UTF-8 instead of silently changing path identities. JSON retains metadata through JSON escaping. No external renderer is invoked, and output includes no active diagram configuration or click directives. Mermaid viewers can still interpret Markdown emphasis, icon tokens or mathematical expressions while presenting labels; syntax isolation does not establish literal visual fidelity. The graph is an export of authored structure, without a claim that its relationships are valid.
 
-`cmd/okf-mcp/render.go` captures and renders under the selected deadline, then writes the artifact to stdout and diagnostics to stderr. Only the caller writes output; a timed-out worker cannot publish later. This is a one-shot CLI operation, not an additional MCP tool. An output-write failure can leave partial stdout and exits `2`. See [Documentation Graph Rendering](/docs/graph-rendering.md) for formats, exit behavior, scope and the JSON field contract.
+`cmd/okf-mcp/render.go` captures and renders under the selected deadline, then writes the artifact to stdout and diagnostics to stderr. The deadline covers capture and in-memory rendering. Explicit interruption remains active through publication, including blocked writes to either stream. The process exits `2` without waiting for a blocked writer or an additional cancellation diagnostic; pending workers end with process termination. This is a one-shot CLI operation, not a cancellable writer API or an additional MCP tool. An interrupted or failed write can leave partial stdout, which callers must discard. See [Documentation Graph Rendering](/docs/graph-rendering.md) for formats, exit behavior, scope and the JSON field contract.
 
 ### `internal/logparser`
 

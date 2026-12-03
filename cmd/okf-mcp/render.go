@@ -14,15 +14,42 @@ import (
 	"github.com/nrkno/plattform-okf-mcp/internal/render"
 )
 
-// runRendering is a one-shot process operation. Its worker only reads inputs
-// and constructs an in-memory artifact; output is published after completion.
-// A blocked filesystem operation cannot hold the CLI open beyond its deadline.
+// runRendering is a one-shot process operation. The controller remains
+// interruptible while a worker captures, renders and publishes output. Returning
+// on interruption may leave a worker blocked in I/O; main immediately exits with
+// this status, terminating that worker. Do not reuse this boundary in a server.
 func runRendering(opts checker.Options, format string, timeout time.Duration, stdout, stderr io.Writer) int {
 	// Go normally terminates on a broken stdout/stderr pipe before Write can
 	// return EPIPE. Keep output failures on the documented exit-2 path instead.
 	pipeSignal := make(chan os.Signal, 1)
 	signal.Notify(pipeSignal, syscall.SIGPIPE)
 	defer signal.Stop(pipeSignal)
+	signalCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	completed := make(chan int, 1)
+	go func() {
+		completed <- renderToStreams(signalCtx, opts, format, timeout, stdout, stderr)
+	}()
+	select {
+	case status := <-completed:
+		if signalCtx.Err() != nil {
+			return 2
+		}
+		return status
+	case <-signalCtx.Done():
+		// Even stderr may be an undrained pipe. Do not wait for an additional
+		// diagnostic or for the publication worker before terminating the CLI.
+		return 2
+	}
+}
+
+// renderToStreams owns every potentially blocking output write. The timeout
+// applies to capture and in-memory rendering; explicit interruption is observed
+// by runRendering throughout publication to stdout and stderr as well.
+func renderToStreams(parent context.Context, opts checker.Options, format string, timeout time.Duration, stdout, stderr io.Writer) int {
+	if parent.Err() != nil {
+		return 2
+	}
 	if err := render.ValidateFormat(format); err != nil {
 		_, _ = fmt.Fprintf(stderr, "okf-mcp: %v\n", err)
 		return 2
@@ -31,9 +58,7 @@ func runRendering(opts checker.Options, format string, timeout time.Duration, st
 		_, _ = fmt.Fprintln(stderr, "okf-mcp: rendering timeout must be positive")
 		return 2
 	}
-	signalCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-	defer stop()
-	ctx, cancel := context.WithTimeout(signalCtx, timeout)
+	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
 
 	type result struct {

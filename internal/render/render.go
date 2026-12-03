@@ -333,8 +333,9 @@ func visible(s string) string {
 	return out.String()
 }
 
-// Mermaid's quoted labels support decimal entities (#34; etc.). Escape syntax,
-// entity markers, HTML and Markdown delimiters so document text remains text.
+// Mermaid's quoted labels support decimal entities (#34; etc.). Escape graph
+// syntax, entity markers, HTML and backticks. A viewer may still interpret label
+// content as Markdown, icons or math after parsing; JSON preserves original text.
 // https://mermaid.js.org/syntax/flowchart.html#entity-codes-to-escape-characters
 func mermaidQuote(s string) string {
 	var out strings.Builder

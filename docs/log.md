@@ -3,12 +3,14 @@ type: Log
 title: Documentation Change Log
 description: Chronological record of changes to the docs/ bundle for plattform-okf-mcp.
 tags: [changelog, log, okf, multi-bundle]
-timestamp: 2026-12-03T14:32:19Z
+timestamp: 2026-12-03T14:56:56Z
 ---
 
 # Directory Update Log
 
 ## 2026-12-03
+
+**Update**: [Documentation Graph Rendering](/docs/graph-rendering.md), [Architecture](/docs/architecture.md), `cmd/okf-mcp/render.go`, `cmd/okf-mcp/render_test.go` — Keep explicit interruption effective during output publication, including open but undrained pipes, while retaining the capture/rendering timeout scope and partial-artifact warning. Clarify that Mermaid viewers may interpret Markdown, icon tokens and mathematical expressions after graph parsing; JSON retains exact original metadata.
 
 **Creation**: [Documentation Graph Rendering](/docs/graph-rendering.md) — Export the captured documentation graph as Mermaid, plain text, Graphviz DOT or versioned JSON. Document authored-edge semantics, non-concept omissions, strict profile selection, safe output, deterministic ordering, failure behavior and the separation from validation.
 

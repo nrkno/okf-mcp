@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -361,6 +362,88 @@ func TestCLI_Render(t *testing.T) {
 			})
 		}
 	})
+
+	for _, stream := range []string{"stdout", "stderr"} {
+		t.Run("open "+stream+" pipe honors interruption during publication", func(t *testing.T) {
+			if runtime.GOOS == "windows" {
+				t.Skip("os.Process.Signal(os.Interrupt) is unsupported on Windows")
+			}
+			dir := t.TempDir()
+			// Eight MiB keeps either the graph artifact or the profile-error
+			// diagnostic larger than the pipe's buffer. A single observed byte
+			// proves publication has started without allowing it to finish.
+			large := strings.Repeat("x", 8<<20)
+			wantPrefix := byte('{')
+			if stream == "stdout" {
+				graphCLIWrite(t, dir, "large.md", frontmatter("note", large, "Large graph export", nil))
+			} else {
+				graphCLIWrite(t, dir, ".okf-profile.yaml", "version: "+large+"\n")
+				wantPrefix = 'o' // "okf-mcp: rendering failed: ..."
+			}
+			reader, writer, err := os.Pipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() {
+				if err := reader.Close(); err != nil {
+					t.Errorf("close stalled output reader: %v", err)
+				}
+			})
+			writerClosed := false
+			t.Cleanup(func() {
+				if !writerClosed {
+					if err := writer.Close(); err != nil {
+						t.Errorf("close stalled output writer: %v", err)
+					}
+				}
+			})
+			ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+			defer cancel()
+			cmd := exec.CommandContext(ctx, bin, "--render", "--render-format=json")
+			cmd.Dir = dir
+			var diagnostic bytes.Buffer
+			cmd.Stdout, cmd.Stderr = writer, &diagnostic
+			if stream == "stderr" {
+				cmd.Stdout, cmd.Stderr = io.Discard, writer
+			}
+			if err := cmd.Start(); err != nil {
+				t.Fatal(err)
+			}
+			finished := make(chan error, 1)
+			go func() { finished <- cmd.Wait() }()
+			waited := false
+			t.Cleanup(func() {
+				if !waited {
+					cancel()       // Kill and reap a stuck child before closing the pipe.
+					_ = <-finished // A killed child is expected to return a wait error.
+				}
+			})
+			if err := writer.Close(); err != nil {
+				t.Fatal(err)
+			}
+			writerClosed = true
+			var prefix [1]byte
+			if _, err := io.ReadFull(reader, prefix[:]); err != nil {
+				t.Fatalf("export did not begin publication: %v", err)
+			}
+			if prefix[0] != wantPrefix {
+				t.Fatalf("expected %s publication beginning with %q, got %q", stream, wantPrefix, prefix)
+			}
+			if err := cmd.Process.Signal(os.Interrupt); err != nil {
+				t.Fatalf("interrupt publishing process: %v", err)
+			}
+			select {
+			case err := <-finished:
+				waited = true
+				var exitErr *exec.ExitError
+				if !errors.As(err, &exitErr) || exitErr.ExitCode() != 2 {
+					t.Fatalf("interrupted publication must exit 2: err=%v stderr=%s", err, diagnostic.String())
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("SIGINT did not terminate publication while the output pipe remained open and undrained")
+			}
+		})
+	}
 
 	t.Run("closed stdout pipe reports a write failure", func(t *testing.T) {
 		reader, writer, err := os.Pipe()

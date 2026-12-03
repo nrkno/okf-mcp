@@ -3,7 +3,7 @@ type: Playbook
 title: Documentation Graph Rendering
 description: Export the OKF documentation graph as Mermaid, plain text, Graphviz DOT or JSON, with reproducible graph semantics, explicit omissions, profile selection and separate validation.
 tags: [graph, rendering, mermaid, graphviz, cli, export, documentation]
-timestamp: 2026-12-03T14:32:19Z
+timestamp: 2026-12-03T14:56:56Z
 ---
 
 # Documentation Graph Rendering
@@ -37,7 +37,9 @@ dot -Tsvg okf-graph.dot -o okf-graph.svg
 dot -Tpng okf-graph.dot -o okf-graph.png
 ```
 
-`okf-mcp` does not invoke Graphviz or include an SVG/PNG renderer. Its Mermaid and DOT labels contain the concept type, title when present, and source path. Edges are labeled with their canonical relationship type. Diagram identifiers are generated from sorted concept paths; titles and filenames cannot introduce diagram commands or clickable links.
+`okf-mcp` does not invoke Graphviz or include an SVG/PNG renderer. Its Mermaid and DOT labels contain the concept type, title when present, and source path. Edges are labeled with their canonical relationship type. Diagram identifiers are generated from sorted concept paths; label text is escaped against diagram syntax, and no click directives are generated.
+
+Mermaid viewers can interpret label content after parsing the graph. Depending on the viewer's version and configuration, `API **deprecated**` may display emphasis, `fa:fa-server` may become an icon, and `$$x+y$$` may become a mathematical expression. The [Mermaid 11.12.1 label pipeline](https://github.com/mermaid-js/mermaid/blob/mermaid%4011.12.1/packages/mermaid/src/rendering-util/createText.ts) and [Markdown conversion](https://github.com/mermaid-js/mermaid/blob/mermaid%4011.12.1/packages/mermaid/src/rendering-util/handle-markdown-text.ts) perform this presentation processing separately from graph parsing. Syntax escaping does not guarantee a literal visual rendering of every label. Use JSON when exact original metadata is required, or text output for readable, quoted strings with visible control-character escapes.
 
 Dangling references and excluded Markdown files appear in Mermaid/DOT comments, and in separate text or JSON sections. They are not drawn as invented concepts. Inspect the source, select text/JSON or run validation when you need those diagnostics; diagram viewers normally hide comments.
 
@@ -130,7 +132,9 @@ okf-mcp --validate --path docs --require-profile &&
 
 The two commands capture inputs independently. On mutable filesystems, a successful earlier validation does not certify a later export; use an immutable checkout in CI. The export itself captures bytes and rechecks the profile, selected inventory, input contents and consulted resource metadata before publishing. These are observed consistency checks, not an atomic filesystem snapshot or protection against edits after the command returns. Resource contents are neither read nor fingerprinted because only their existence and kind affect navigation.
 
-Ordering is deterministic for identical captured inputs and options. Exporting source does not promise an identical visual layout across different Mermaid/Graphviz versions. The timeout covers capture and in-memory rendering; synchronous filesystem operations can remain blocked until the CLI process exits. Output is assembled before it is written, but a failing stdout write can still leave a partial redirected artifact; discard output whenever the command fails.
+Ordering is deterministic for identical captured inputs and options. Exporting source does not promise an identical visual layout across different Mermaid/Graphviz versions. The timeout covers capture and in-memory rendering, not time spent publishing to output streams. Synchronous filesystem operations can remain blocked until the CLI process exits.
+
+An explicit interrupt (`SIGINT`, normally Ctrl-C) remains effective during capture, rendering and output publication. The CLI exits `2` without waiting for a blocked stdout or stderr consumer to resume reading, and it does not wait to publish another diagnostic on interruption. This is process termination: it is not a guarantee that an arbitrary output writer can be cancelled and reused in a long-lived process. Output is assembled before publication, but interruption or a failed write can leave a partial redirected artifact. Discard output whenever the command fails.
 
 ## References
 
