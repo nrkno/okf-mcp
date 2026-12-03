@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="@@CSP@@">
+<meta name="color-scheme" content="light dark">
+<title>OKF · Documentation graph</title>
+<style>@@STYLE@@</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><span class="brand-mark" aria-hidden="true">O</span><div><h1>Documentation graph</h1><p id="scope"></p></div></div>
+  <div class="header-actions"><span class="offline">Offline explorer</span><button id="reset" type="button">Reset view</button></div>
+</header>
+<div class="workspace">
+  <aside class="sidebar" aria-label="Graph controls">
+    <div class="controls">
+      <label for="search">Find a concept</label>
+      <input id="search" type="search" placeholder="Search titles, paths, tags…" autocomplete="off" spellcheck="false">
+      <div class="control-row"><div><label for="view">View</label><select id="view"><option value="overview">Overview by type</option><option value="bundles">Overview by bundle</option><option value="semantic">Semantic relationships</option><option value="focused">Focused neighborhood</option><option value="full">Full graph</option></select></div></div>
+      <div id="focus-controls" hidden>
+        <label for="focus">Focus concept</label><select id="focus"><option value="">Choose a concept</option></select>
+        <div class="depth-row"><label for="depth">Depth</label><input id="depth" type="number" min="0" max="20" value="1"><button id="expand" type="button">Expand one hop</button></div>
+      </div>
+      <details class="filter-section"><summary>Concept types <span id="type-count" class="badge"></span></summary><div class="filter-tools"><button id="types-all" type="button">All</button><button id="types-none" type="button">None</button></div><div id="types" class="checkbox-list"></div></details>
+      <details class="filter-section"><summary>Relationships <span id="relationship-count" class="badge"></span></summary><div class="filter-tools"><button id="relationships-all" type="button">All</button><button id="relationships-none" type="button">None</button></div><div id="relationships" class="checkbox-list"></div></details>
+    </div>
+    <section class="concept-section" aria-labelledby="concept-heading"><h2 id="concept-heading">Concepts <span id="concept-count" class="badge"></span></h2><p class="hint">Select to inspect. Focus to explore neighbors.</p><div id="concepts" class="concept-list"></div></section>
+  </aside>
+  <main class="main">
+    <section class="view-summary" aria-label="Current graph view"><div><h2 id="view-title">Overview by type</h2><p id="view-hint"></p></div><div class="metrics" id="metrics" aria-live="polite"></div></section>
+    <section class="canvas-area" aria-label="Graph visualization">
+      <div class="canvas-toolbar"><div><button id="zoom-out" type="button" aria-label="Zoom out">−</button><span id="zoom-level" aria-live="polite">100%</span><button id="zoom-in" type="button" aria-label="Zoom in">+</button><button id="fit" type="button">Fit graph</button></div><span class="canvas-help">Drag to pan · scroll to zoom</span></div>
+      <div id="empty" class="empty-state" hidden><h3>No concepts in this view</h3><p id="empty-reason"></p><button id="empty-reset" type="button">Reset view</button></div>
+      <svg id="graph" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="graph-title graph-description"><title id="graph-title">Documentation relationships</title><desc id="graph-description">Interactive graph. Use the concept list and details panel for a text alternative.</desc><defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z"></path></marker></defs><g id="viewport"><g id="edges"></g><g id="nodes"></g></g></svg>
+      <div class="canvas-footer"><span id="display-counts"></span><span><span class="legend-line"></span> Typed <span class="legend-line dashed"></span> Untyped <span class="warning-key">!</span> Dangling source</span></div>
+    </section>
+    <div class="bottom-panels">
+      <section class="detail-panel" aria-labelledby="details-title"><h2 id="details-title">Inspect a concept</h2><div id="details"><p class="hint">Choose a group or concept to see its documents, relationships and source locations.</p></div></section>
+      <section class="diagnostics-panel" aria-labelledby="diagnostics-title"><h2 id="diagnostics-title">Diagnostics <span id="dangling-count" class="badge"></span></h2><p class="hint">Existing findings from capture. Display filters do not create dangling references.</p><div id="dangling"></div><details><summary>Capture information</summary><div id="capture"></div></details></section>
+    </div>
+    <footer class="page-footer"><p id="exclusions"></p><p>Export only. Use <code>okf-mcp --validate</code> to check documentation and graph rules. Relationships show authored traceability, not proof of semantic satisfaction.</p></footer>
+  </main>
+</div>
+<noscript><p class="no-script">This offline explorer requires JavaScript. Use <code>--render-format text</code> or <code>--render-format json</code> for a script-free export.</p></noscript>
+<script id="okf-data" type="application/json">@@DATA@@</script>
+<script>@@SCRIPT@@</script>
+</body>
+</html>

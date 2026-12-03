@@ -273,7 +273,7 @@ func TestRejectsIncompleteGraphAndUnsupportedFormats(t *testing.T) {
 	if data, err := render.Render(t.Context(), nil, render.Options{}); err == nil || data != nil {
 		t.Fatal("nil graph accepted")
 	}
-	if data, err := render.Render(t.Context(), fixture(), render.Options{Format: "svg"}); err == nil || data != nil || !strings.Contains(err.Error(), "mermaid, text, dot or json") {
+	if data, err := render.Render(t.Context(), fixture(), render.Options{Format: "svg"}); err == nil || data != nil || !strings.Contains(err.Error(), "mermaid, text, dot, json or html") {
 		t.Fatalf("unsupported format: %s, %v", data, err)
 	}
 	if err := render.ValidateFormat(""); err != nil {

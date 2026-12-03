@@ -1,23 +1,25 @@
 ---
 type: Playbook
 title: Documentation Graph Rendering
-description: Export the OKF documentation graph as Mermaid, plain text, Graphviz DOT or JSON, with reproducible graph semantics, explicit omissions, profile selection and separate validation.
-tags: [graph, rendering, mermaid, graphviz, cli, export, documentation]
-timestamp: 2026-12-03T15:46:00Z
+description: Explore documentation graphs with selectable views, filters and an offline HTML explorer, or export Mermaid, plain text, Graphviz DOT and versioned JSON with explicit provenance and omissions.
+tags: [graph, rendering, mermaid, graphviz, html, cli, export, documentation]
+timestamp: 2026-12-03T16:22:40Z
 ---
 
 # Documentation Graph Rendering
 
-Run `okf-mcp --render` from the repository root to export its documentation graph. The default format is Mermaid. Select `text`, `dot` or `json` with `--render-format` for terminal inspection, Graphviz or downstream processing.
+Run `okf-mcp --render` from the repository root to export its documentation graph. For a dense corpus, generate an HTML explorer that opens with a type overview, then narrow the view to the concepts and relationships you need. The existing default remains a full Mermaid export.
 
 ```sh
+okf-mcp --render --path docs --render-format html > okf-graph.html
+okf-mcp --render --path docs --render-view overview > okf-overview.mmd
 okf-mcp --render --path docs > okf-graph.mmd
 okf-mcp --render --path docs --render-format text
 okf-mcp --render --path docs --render-format dot > okf-graph.dot
 okf-mcp --render --path docs --render-format json > okf-graph.json
 ```
 
-The artifact goes to stdout. Profile notices, omitted-file diagnostics, an export summary and errors go to stderr. Mermaid and DOT output are raw source, without Markdown fences. No MCP client, browser or diagram renderer is required to generate these files.
+The artifact goes to stdout. Profile notices, omitted-file diagnostics, an export summary and errors go to stderr. Open the generated HTML file in a browser; its graph data, styles and scripts are self-contained and work offline. Mermaid and DOT output are raw source, without Markdown fences. No MCP client, browser or external renderer is required to generate any format.
 
 Rendering exports the graph as it exists. It does not run document conformance, endpoint or cardinality checks. Use [CI Documentation Validation](/docs/ci-validation.md) when the result must enforce documentation policy.
 
@@ -29,6 +31,9 @@ Rendering exports the graph as it exists. It does not run document conformance, 
 | `text` | Concept inventory with outgoing relationships and separate diagnostics | Inspect a graph in the terminal or retain a readable build artifact |
 | `dot` | Directed Graphviz DOT source | Generate an SVG or PNG with an external Graphviz installation |
 | `json` | Versioned nodes, authored edges, dangling references and capture metadata | Process the graph with scripts or another visualization tool |
+| `html` | Self-contained interactive graph explorer | Search, filter, inspect details and navigate a dense corpus offline |
+
+The format selects the output representation. `--render-view` independently selects the graph view. Mermaid, text, DOT and JSON default to `full`; HTML defaults to `overview`. An explicit view overrides that default. Full exports remain available for complete inventories and downstream processing.
 
 With Graphviz installed, convert the exported DOT source separately:
 
@@ -37,11 +42,67 @@ dot -Tsvg okf-graph.dot -o okf-graph.svg
 dot -Tpng okf-graph.dot -o okf-graph.png
 ```
 
-`okf-mcp` does not invoke Graphviz or include an SVG/PNG renderer. Its Mermaid and DOT labels contain the concept type, title when present, and source path. Edges are labeled with their canonical relationship type. Diagram identifiers are generated from sorted concept paths; label text is escaped against diagram syntax, and no click directives are generated.
+`okf-mcp` does not invoke Graphviz or produce standalone SVG/PNG files. Its full Mermaid and DOT labels contain the concept type, title when present, and source path. Edges are labeled with their canonical relationship type. Diagram identifiers are generated; label text is escaped against diagram syntax, and no click directives are generated. Aggregate views label groups and relationship multiplicities instead of drawing every concept separately.
 
 Mermaid viewers can interpret label content after parsing the graph. Depending on the viewer's version and configuration, `API **deprecated**` may display emphasis, `fa:fa-server` may become an icon, and `$$x+y$$` may become a mathematical expression. The [Mermaid 11.12.1 label pipeline](https://github.com/mermaid-js/mermaid/blob/mermaid%4011.12.1/packages/mermaid/src/rendering-util/createText.ts) and [Markdown conversion](https://github.com/mermaid-js/mermaid/blob/mermaid%4011.12.1/packages/mermaid/src/rendering-util/handle-markdown-text.ts) perform this presentation processing separately from graph parsing. Syntax escaping does not guarantee a literal visual rendering of every label. Use JSON when exact original metadata is required, or text output for readable, quoted strings with visible control-character escapes.
 
 Dangling references and excluded Markdown files appear in Mermaid/DOT comments, and in separate text or JSON sections. They are not drawn as invented concepts. Inspect the source, select text/JSON or run validation when you need those diagnostics; diagram viewers normally hide comments.
+
+## Views and filters
+
+| Option | Meaning |
+|---|---|
+| `--render-view full` | All selected concepts and authored relationships |
+| `--render-view semantic` | Profile-classified relationships; requires a loaded profile |
+| `--render-view overview` | Aggregate the selected concepts by their exact type |
+| `--render-view bundles` | Aggregate the selected concepts by their captured OKF bundle |
+| `--render-view focused` | A neighborhood around `--render-focus`, within the selected filters and depth |
+| `--render-type` | Exact concept types, comma-separated or supplied through repeated flags |
+| `--render-relationship` | Exact canonical relationship names, comma-separated or supplied through repeated flags; includes `untyped` |
+| `--render-focus` | The cwd-relative `file_path` of a concept; implies the focused view |
+| `--render-depth` | Neighborhood distance from `0` through `20`, default `1`; requires a focus concept |
+
+For example, choose a compact overview, a relationship vocabulary, or one concept's neighborhood:
+
+```sh
+okf-mcp --render --path docs --render-view semantic
+okf-mcp --render --path docs --render-view bundles --render-format dot
+okf-mcp --render --path docs --render-relationship derived-from,satisfies
+okf-mcp --render --path docs --render-type requirement,anchor
+okf-mcp --render --path docs --render-focus docs/requirements/REQ-001.md --render-depth 2
+```
+
+Use canonical names declared by your repository or observed in the captured corpus. Filters match exact case-sensitive values, not heading aliases or concept-type aliases. Whitespace around list values is trimmed, repeated values are deduplicated, and empty components or unknown names are errors. A declared type or relationship with no current occurrences is a valid selector. For example, `--render-type requirement --render-type anchor` is equivalent to `--render-type requirement,anchor`.
+
+Type filters retain only selected concepts, including isolated ones, and edges whose two endpoints remain. Relationship filters restrict edges without removing otherwise selected concepts. Existing dangling references are filtered by their source concept and by the relationship classified from their heading. Focus is then computed within that selection, so excluded relationship types do not provide traversal paths.
+
+Focus uses a path because titles need not be unique. Depth `0` selects the center alone, including its self-links; a neighborhood follows both incoming and outgoing connections while preserving each displayed edge's authored direction. Derived inverse query relationships are never additional exported facts. An unknown center, a center excluded by the type filter, or an explicit non-focused view combined with `--render-focus` is an error.
+
+Capture and relationship resolution happen before display selection. A type, relationship or focus filter can hide an existing concept or edge, but does not turn a hidden endpoint into a dangling reference. The view reports original, included and excluded counts. An empty selection is a valid export; it is not evidence that the entire captured graph is empty or valid.
+
+Aggregate connections and consolidated visual edges count authored occurrences. Two links from the same source to the same target with the same relationship may share one displayed connection with a multiplicity, while their separate heading and line records remain in JSON. Group counts represent concepts, and connection counts represent occurrences; neither establishes semantic satisfaction or distinct dependencies.
+
+The semantic view means that a profile recognizes the relationship heading. It does not mean that endpoint restrictions or invariants passed. Requesting this view without a profile fails with exit `2`, so an untyped graph cannot silently masquerade as a semantic selection. Combining it with an explicit `untyped` relationship selector is also an error.
+
+## Offline HTML explorer
+
+Generate the file, then open it in a browser:
+
+```sh
+okf-mcp --render --path docs --render-format html > okf-graph.html
+```
+
+The initial overview aggregates concepts by type, unless the CLI selected another view. Search matches literal text across titles, paths, descriptions, tags, types and bundles, narrowing both the graph and concept list. Type and relationship checkboxes can select all, none or individual values. The semantic view is unavailable when no profile was loaded.
+
+Select a group to see its member concepts, then use **Show these concepts** to inspect that group in detail. **Clear group** removes that restriction. Select a concept to read its metadata and every incident authored relationship embedded in the file, with source heading and body line. Those details intentionally include records hidden by current display filters, and each record retains its original direction.
+
+**Focus here** opens the selected concept's neighborhood, clears the search and group restriction, restores all embedded concept types, and retains relationship filters. It starts at a depth of at least `1`; the depth control also permits `0`, and **Expand one hop** increases it up to `20`. Pan by dragging the canvas, zoom by scrolling or using the buttons, and use **Fit graph** to bring the current layout into view. **Reset view** restores the CLI's initial view, focus and depth over all embedded records. The concept list and details remain readable without enlarging the diagram's labels.
+
+The HTML drawing uses one curve per ordered pair of display groups to reduce crossings. Its count includes all corresponding authored occurrences; hovering shows the relationship types and their multiplicities, while concept details retain each record. Type colors and labels distinguish groups, fully untyped curves are dashed, and dangling-source indicators identify sources listed in the separate diagnostics. Dangling targets are never invented concepts.
+
+CLI filters determine which concepts and edges are embedded in the file. Browser controls can narrow that dataset further but cannot recover facts excluded by the CLI. Generate another file with broader CLI options when needed. The file still contains metadata for embedded concepts hidden by the current browser view, including descriptions and tags; interactive filtering is not redaction. Review the exported dataset before sharing the HTML.
+
+The explorer requires JavaScript, uses no CDN, and makes no network requests to load graph data or libraries. Authored labels and metadata are treated as text. Exporting does not open a browser, start a server, change documentation or validate graph rules.
 
 ## Scope and profile selection
 
@@ -62,7 +123,7 @@ These options share their meaning with [Configuration](/docs/configuration.md):
 | `--enable-hidden` | Include hidden directories; `.git`, `.hg` and `.svn` remain excluded |
 | `--timeout` | Positive capture/rendering duration, default `30s` |
 
-Without a discovered profile, rendering succeeds with a stderr notice and all concept relationships are `untyped`. An existing invalid profile is an error; rendering does not fall back to the empty profile after a parse failure. A profile provides relationship classification, but rendering does not apply its closed concept vocabulary or graph obligations. For example, a document with a new, undeclared type remains visible so that the graph can be inspected before the profile is updated.
+Without a discovered profile, rendering succeeds with a stderr notice and all concept relationships are `untyped`, except when the semantic view or another explicit profile requirement was selected. An existing invalid profile is an error; rendering does not fall back to the empty profile after a parse failure. A profile provides relationship classification, but rendering does not apply its closed concept vocabulary or graph obligations. For example, a document with a new, undeclared type remains visible so that the graph can be inspected before the profile is updated.
 
 The scanner shares the validation scope policy: it rejects Markdown symlinks, symlinked directories and non-regular Markdown inputs, but ignores unrelated non-Markdown symlinks to non-directory or missing targets. Target metadata is inspected only to distinguish directories, without traversing links or reading linked content. Other target metadata errors fail capture. The selected profile must still be a regular file. It checks ordinary resource targets inside the working-directory root and rejects symlink components or unsupported resource kinds. File read failures and changing captured inputs prevent an export from being published.
 
@@ -71,7 +132,7 @@ The scanner shares the validation scope policy: it rejects Markdown symlinks, sy
 The renderer consumes the same graph projection as the existing [graph tools](/docs/tools.md#graph_concept):
 
 - A concept is a parsed Markdown document with recognized frontmatter and a non-empty `type`. The export includes isolated concepts, cycles and self-links.
-- Each authored forward link between concepts produces an edge. Repeated links remain repeated edges. Incoming inverse relationships are query views and are not additional exported edges.
+- Each authored forward link between concepts produces an edge. Repeated links remain repeated canonical records, even when a visual view consolidates their presentation. Incoming inverse relationships are query views and are not additional exported edges.
 - Relationship names come from the selected profile. Links under unrecognized headings become `untyped` when they target indexed concepts.
 - A declared relationship must target a concept in the selected scope. A link to an ordinary resource, reserved file or out-of-scope concept is recorded as dangling even when the target file exists.
 - Under an unrecognized heading, a link to an existing local file or directory outside the concept set is ordinary navigation and produces no graph edge. A missing local target is dangling.
@@ -83,17 +144,17 @@ The existing link extractor strips query/fragment suffixes from file links and d
 
 ## JSON contract
 
-`--render-format json` emits one JSON object with `schema_version: 1`. This is a graph export schema, separate from the validation report schema. Collections are arrays, including when empty; no timestamp or absolute checkout root is inserted.
+`--render-format json` with the full view and no filters retains the complete `schema_version: 1` export byte for byte, including when `--render-view full` is explicit. Other view selections or filters use `schema_version: 2`, retaining the canonical record shapes and adding selection and display-projection metadata. These are graph export schemas, separate from the validation report schema. Collections are arrays, including when empty; no timestamp or absolute checkout root is inserted.
 
 | Field | Meaning |
 |---|---|
-| `schema_version` | Export schema version, currently `1` |
+| `schema_version` | `1` for the existing complete export; `2` for a selected view |
 | `scope` | Selected corpus directory relative to the working-directory root |
 | `profile_loaded` | Whether a profile was loaded, including a type-only profile with no relationships |
 | `profile_path` | Selected or automatically discovered profile path, relative to the working directory when possible; also present when the optional profile is absent |
-| `input_sha256` | Fingerprint of captured profile/Markdown bytes and observed resource path/existence/kind states |
-| `nodes` | Indexed concepts, sorted by `file_path` |
-| `edges` | Authored forward relationships, sorted by source, target, type, heading and line |
+| `input_sha256` | Fingerprint of the full captured scope's profile/Markdown bytes and observed resource path/existence/kind states, before display filtering |
+| `nodes` | Included indexed concepts, sorted by `file_path`; never synthetic aggregate groups |
+| `edges` | Included authored forward relationships, sorted by source, target, type, heading and line; duplicate occurrences retain provenance |
 | `dangling` | Unresolved references, sorted by source, raw target, heading and line |
 | `unindexed_files` | Sorted non-reserved Markdown paths omitted by the parser gate |
 | `reserved_files` | Sorted selected `index.md` and `log.md` paths |
@@ -112,6 +173,27 @@ jq '.dangling, .unindexed_files' okf-graph.json
 
 JSON preserves metadata as data through normal JSON escaping. Text and diagram outputs display control characters visibly, and diagram labels escape format syntax. Invalid UTF-8 metadata or paths are rejected instead of silently replacing bytes and potentially conflating distinct paths.
 
+### Selected-view schema
+
+Schema `2` adds one `view` object:
+
+| Field within `view` | Meaning |
+|---|---|
+| `mode` | Effective view: `full`, `semantic`, `overview`, `bundles` or `focused` |
+| `types`, `relationships` | Sorted, deduplicated exact selectors; empty arrays mean no filter |
+| `focus`, `depth` | Exact captured center path and neighborhood depth; matching normalizes path spelling without changing the captured identity; no focus uses an empty path and depth `0` |
+| `original` | Complete captured graph counts before display selection |
+| `included` | Counts of the canonical records retained by the selection |
+| `excluded` | Original counts minus included counts |
+| `groups` | Display nodes: individual concepts or aggregates, separate from canonical `nodes` |
+| `connections` | Directed connections between display groups with occurrence counts |
+
+Each count object contains `concepts`, `relationships` and `dangling`. A group contains `id`, `key`, `label`, `type`, `members` and `dangling`. `members` lists the canonical concept paths in the group; `dangling` counts its included unresolved references. `key` identifies the concept path, concept type or bundle according to the view. Generated `id` values are display identifiers for this projection, not durable concept identities. In bundle view, `type` is the bundle grouping key rather than a concept type.
+
+Each connection contains `source` and `target` group IDs, canonical relationship `type`, and `count`. Connections with the same source, target and relationship are consolidated; self-group connections are retained. The count includes repeated authored occurrences. Aggregates do not replace canonical concept identities in `nodes`, and connection multiplicities do not replace the authored occurrence records in `edges`.
+
+The capture fingerprint does not change when only a view, filter or output format changes. Use the view options alongside `input_sha256` when identifying a particular selection. Reserved and unindexed file inventories describe the captured corpus and remain separate from concepts excluded by a display filter.
+
 ## Exit behavior and validation
 
 | Exit | Meaning |
@@ -121,7 +203,7 @@ JSON preserves metadata as data through normal JSON escaping. Text and diagram o
 
 Rendering does not use exit `1` to signal graph findings. A successful export may contain dangling references, unknown types, invalid relationship endpoints or missing required relationships. It may also be an empty graph. Such output is useful for diagnosis and is not a validation pass, proof of accepted provenance or proof that a requirement is semantically satisfied.
 
-`--render` is mutually exclusive with every `--validate*` mode. `--render-format` requires `--render`; `--format` selects validation reports only and cannot accompany `--render`. Both single- and double-dash flag spellings are accepted by the existing Go flag parser.
+`--render` is mutually exclusive with every `--validate*` mode. All `--render-*` options require `--render`; `--format` selects validation reports only and cannot accompany `--render`. Unsupported views, invalid depth, an unknown focus concept or conflicting focus/view options fail with exit `2` and diagnostics on stderr. Both single- and double-dash flag spellings are accepted by the existing Go flag parser.
 
 Run a gate and an export as separate commands when both are required:
 

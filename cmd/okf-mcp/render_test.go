@@ -100,7 +100,7 @@ func TestCLI_Render(t *testing.T) {
 			t.Fatalf("--help exit=%d: %s", exit, diagnostic)
 		}
 		help := out + diagnostic
-		for _, want := range []string{"-render", "-render-format", "mermaid, text, dot or json", "okf-mcp --render --path docs > graph.mmd", "--render-format json > graph.json"} {
+		for _, want := range []string{"-render", "-render-format", "mermaid, text, dot, json or html", "-render-view", "-render-type", "-render-relationship", "-render-focus", "-render-depth", "okf-mcp --render --path docs > graph.mmd", "--render-format json > graph.json", "--render-format html > graph.html"} {
 			if !strings.Contains(help, want) {
 				t.Errorf("help does not expose %q: %s", want, help)
 			}

@@ -31,3 +31,64 @@ jobs:
 
       - name: Vet
         run: go vet ./...
+
+  render-windows-paths:
+    name: Native Windows focus paths
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Preserve captured identities during focus selection
+        run: go test -race -v ./internal/render -run '^TestFocus'
+
+  render-browser:
+    name: Offline HTML explorer
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - uses: actions/setup-node@1d0ff469b7ec7b3cb9d8673fde0c81c44821de2a # v4.2.0
+        with:
+          node-version: "24"
+
+      - name: Build the actual CLI
+        run: go build -o "$RUNNER_TEMP/okf-mcp" ./cmd/okf-mcp
+
+      - name: Install pinned browser test dependencies
+        working-directory: testdata/render-browser
+        run: |
+          npm ci --ignore-scripts
+          npx playwright install --with-deps chromium
+
+      - name: Exercise generated artifacts without network access
+        working-directory: testdata/render-browser
+        env:
+          OKF_MCP_BIN: ${{ runner.temp }}/okf-mcp
+          OKF_REPO_ROOT: ${{ github.workspace }}
+          OKF_BROWSER_ARTIFACT_DIR: ${{ runner.temp }}/render-browser-artifacts
+        run: npm test
+
+      - name: Retain browser screenshots
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: render-browser-screenshots
+          path: ${{ runner.temp }}/render-browser-artifacts
+          if-no-files-found: ignore
+          retention-days: 7

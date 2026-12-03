@@ -16,7 +16,7 @@ For blocking local and CI checks, use the native [profile-driven validation comm
 
 Reusable CI integrations are included: a [GitHub Action](action.yml) consumed with `uses: nrkno/okf-mcp@<full-commit>` and a [GitLab remote-include template](templates/validate-docs.yml). Both build pinned validator source and default to complete validation with `require-profile: 'true'`. Set that input to `'false'` for an intentional profile-free corpus. See the [integration guide](docs/ci-validation.md#reusable-github-action) for inputs, immutable pins and additive pipeline setup.
 
-For a visual or machine-readable export, use `okf-mcp --render --path docs`. Choose Mermaid (default), plain text, Graphviz DOT or JSON with `--render-format`. See [Documentation Graph Rendering](docs/graph-rendering.md) for formats, scope and the distinction between exporting and validating a graph.
+For a visual or machine-readable export, use `okf-mcp --render --path docs`. Choose Mermaid (default), plain text, Graphviz DOT, JSON or an offline HTML explorer with `--render-format`. Views, type/relationship filters and focused neighborhoods make dense graphs easier to inspect. See [Documentation Graph Rendering](docs/graph-rendering.md) for the full interface and the distinction between exporting and validating a graph.
 
 ## Installation
 
@@ -192,7 +192,12 @@ Flags:
   -validate-profile Validate profile schema and rule references, then exit
   -validate-graph   Validate graph prerequisites and relationships, then exit
   -render           Export the documentation graph, then exit
-  -render-format string Graph output: mermaid, text, dot or json (default "mermaid")
+  -render-format string Graph output: mermaid, text, dot, json or html (default "mermaid")
+  -render-view string   View: full, semantic, overview, bundles or focused
+  -render-type value    Exact concept types; comma-separated or repeated
+  -render-relationship value Exact relationship names; comma-separated or repeated
+  -render-focus string  Cwd-relative concept path; implies focused view
+  -render-depth int     Focus neighborhood distance, 0-20 (default 1)
   -path string      Validation or rendering directory within cwd (default ".")
   -enable-hidden    Traverse hidden directories (except .git, .hg, .svn)
   -profile string   Path to an .okf-profile.yaml file (auto-discovered by default)
@@ -231,17 +236,23 @@ All validation modes exit `0` only when their applicable and required checks com
 Export graph source or structured data without starting the MCP server:
 
 ```sh
+okf-mcp --render --path docs --render-format html > okf-graph.html
+okf-mcp --render --path docs --render-view overview > okf-overview.mmd
+okf-mcp --render --path docs --render-view semantic --render-format dot > okf-semantic.dot
+okf-mcp --render --path docs --render-focus docs/example.md --render-depth 2
 okf-mcp --render --path docs > okf-graph.mmd
-okf-mcp --render --path docs --render-format text
-okf-mcp --render --path docs --render-format dot > okf-graph.dot
 okf-mcp --render --path docs --render-format json > okf-graph.json
 ```
 
-Mermaid is the default. DOT can be converted separately with Graphviz, for example `dot -Tsvg okf-graph.dot -o okf-graph.svg`. The binary does not require or invoke an external renderer. Artifacts go to stdout; diagnostics go to stderr.
+Mermaid is the default format, and existing formats retain the full view by default. HTML opens at a type overview and includes search, filters, focus controls, metadata, a concept list and pan/zoom without a server or network connection. `--render-view` selects `full`, `semantic`, `overview`, `bundles` or `focused` independently of format. Use `--render-type` and `--render-relationship` with your repository's exact canonical vocabulary to reduce the selection. Replace `docs/example.md` with an indexed concept path for a focused neighborhood.
 
-The export includes indexed concepts and authored forward relationships, preserving duplicate links without adding derived inverse edges. Reserved and unindexed Markdown are listed separately, and dangling references remain diagnostics rather than invented concept nodes. Empty graphs and graphs with rule violations can be exported. An absent optional profile produces an untyped graph and a notice; an invalid discovered profile or missing explicit/required profile fails.
+DOT can be converted separately with Graphviz, for example `dot -Tsvg okf-semantic.dot -o okf-semantic.svg`. The binary does not require or invoke an external renderer. Artifacts go to stdout; diagnostics go to stderr.
 
-`--render` cannot be combined with validation modes or `--format`; use `--render-format` for export formats. Successful rendering exits `0`; usage, capture, timeout and output failures exit `2`. Success establishes that an export was produced, not that documentation or relationships passed validation. See [Documentation Graph Rendering](docs/graph-rendering.md) for the JSON contract, omitted files, deterministic ordering and consistency limits.
+The export retains indexed concepts and authored forward relationships, preserving duplicate provenance without adding derived inverse edges. Visual views can aggregate concepts or consolidate repeated connections with occurrence counts. Filters apply after full graph capture, so excluded endpoints do not become artificial dangling references. Reserved and unindexed Markdown are listed separately. The complete JSON export retains schema `1`; selections use schema `2` with included canonical records, explicit selection counts and a separate display projection.
+
+HTML embeds the CLI-selected dataset. Browser filters can narrow it further but cannot recover CLI-excluded facts. Metadata remains in the file when hidden by browser controls; filtering is not redaction.
+
+Empty graphs and graphs with rule violations remain exportable. An absent optional profile produces an untyped graph and a notice. Requesting the semantic view without a profile, an invalid discovered profile or a missing explicit/required profile fails. All `--render-*` options require `--render`, which cannot be combined with validation modes or `--format`. Successful rendering exits `0`; usage, capture, timeout and output failures exit `2`. Success establishes that an export was produced, not that documentation or relationships passed validation. See [Documentation Graph Rendering](docs/graph-rendering.md) for the JSON contract, omitted files, deterministic ordering and consistency limits.
 
 ### `--path string`
 
