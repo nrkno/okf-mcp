@@ -58,9 +58,15 @@ All modes share these exit codes:
 - `1` — document, profile or graph violations.
 - `2` — invalid usage or inability to complete.
 
-`--format text` writes the report to stderr. `--format json` writes a report with `schema_version: 1` and an explicit `mode` to stdout. `--timeout` accepts a positive Go duration such as `30s` or `2m` and defaults to `30s`. See [CI Documentation Validation](/docs/ci-validation.md) for the complete contract and integration examples.
+`--format text` writes the report to stderr. `--format json` writes a report with `schema_version: 1` and an explicit `mode` to stdout. `--timeout` accepts a positive Go duration such as `30s` or `2m` and defaults to `30s`. See [CI Documentation Validation](/docs/ci-validation.md) for the complete contract and reusable integrations.
 
 **Migration:** `--validate` previously checked only indexed-document conformance. It now requests the full gate, including required profile/graph checks. Use `--validate-docs` for a document-only workflow; this mode still improves inventory completeness and makes document warnings blocking. The included pre-commit hook calls `--validate` and therefore adopts the full gate.
+
+### CI integration inputs
+
+The reusable GitHub action and GitLab remote template use `mode: all` for complete `--validate` checks. Their focused modes are `documents`, `profile` and `graph`. Both accept `working-directory`, `path`, `profile`, `enable-hidden` and `timeout`, and always request JSON output. Paths resolve from the selected validation root, with the caller's workspace as the outer containment boundary.
+
+Pin the GitHub action's `uses` reference to a reviewed full commit. For GitLab, pin the remote-include URL and required `source-ref` input to the same commit; `job-name` and `stage` let the added job fit an existing pipeline. The template does not replace global workflow or stage configuration. See [CI Documentation Validation](/docs/ci-validation.md) for exact defaults, root merge-request rules and consumption examples.
 
 ### `--path string`
 

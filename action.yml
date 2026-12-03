@@ -1,0 +1,54 @@
+name: Validate OKF documentation
+description: Run complete or focused OKF documentation validation on a Linux runner, with blocking exit codes and a JSON report.
+
+inputs:
+  mode:
+    description: 'Validation mode: all, documents, profile, or graph.'
+    default: all
+  working-directory:
+    description: Validation root, relative to the caller workspace. Must resolve inside that workspace.
+    default: '.'
+  path:
+    description: Documentation directory inside the validation root; graph links stay relative to the validation root.
+    default: '.'
+  profile:
+    description: Profile path relative to the validation root. Empty selects .okf-profile.yaml automatically. Must resolve inside the caller workspace.
+    default: ''
+  enable-hidden:
+    description: 'Include hidden documentation directories: true or false. VCS internals remain excluded.'
+    default: 'false'
+  timeout:
+    description: Positive Go duration limiting validation, for example 30s or 2m. The workflow job timeout separately bounds setup and build.
+    default: 30s
+
+outputs:
+  exit-code:
+    description: 'Native validation result: 0 for complete success, 1 for violations, 2 when validation cannot complete. Also set on validation failure.'
+    value: ${{ steps.validation.outputs.exit-code }}
+
+runs:
+  using: composite
+  steps:
+    - name: Set up the action's Go toolchain
+      if: runner.os == 'Linux'
+      uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+      with:
+        go-version-file: ${{ github.action_path }}/go.mod
+        cache: false
+    - name: Validate documentation
+      id: validation
+      shell: bash
+      env:
+        OKF_SOURCE_DIR: ${{ github.action_path }}
+        OKF_WORKSPACE: ${{ github.workspace }}
+        OKF_MODE: ${{ inputs.mode }}
+        OKF_WORKING_DIRECTORY: ${{ inputs.working-directory }}
+        OKF_PATH: ${{ inputs.path }}
+        OKF_PROFILE: ${{ inputs.profile }}
+        OKF_ENABLE_HIDDEN: ${{ inputs.enable-hidden }}
+        OKF_TIMEOUT: ${{ inputs.timeout }}
+      run: bash "$OKF_SOURCE_DIR/ci/run-validation.sh"
+
+branding:
+  icon: check-circle
+  color: blue

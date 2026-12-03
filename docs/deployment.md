@@ -95,7 +95,13 @@ All four modes are mutually exclusive. Document-only mode permits an absent auto
 | `1` | Document, profile or graph violations |
 | `2` | Validation could not complete: invalid usage, I/O failure, timeout or changing inputs |
 
-Text goes to stderr; `--format json` writes a versioned report with the selected `mode` to stdout. `--timeout` defaults to `30s` and must be positive. See [CI Documentation Validation](/docs/ci-validation.md) for scope selection, a shared local command, pinned-tool setup, GitLab and GitHub examples, failure handling and the limits of structural validation.
+Text goes to stderr; `--format json` writes a versioned report with the selected `mode` to stdout. `--timeout` defaults to `30s` and must be positive. See [CI Documentation Validation](/docs/ci-validation.md) for scope selection, a shared local command, reusable CI integrations, failure handling and the limits of structural validation.
+
+### Reusable CI integrations
+
+Use the repository's composite GitHub Action with `uses: nrkno/okf-mcp@<full-commit>`, after checking out the repository to validate. On GitLab 17.0 or later, include `templates/validate-docs.yml` through an immutable raw GitHub URL and set its `source-ref` input to the same full commit. The GitLab template adds one job and retains the existing pipeline configuration.
+
+Both integrations support Linux and build the validator from its pinned source using `ci/run-validation.sh`. The GitHub action selects Go from that source's `go.mod`; the GitLab job uses a digest-pinned Go image. Neither requires a Go project or an installed validator in the consuming repository. They default to complete validation, preserve blocking exit codes, emit the native JSON report in the job log and clean temporary build files. The [integration guide](/docs/ci-validation.md) supplies exact inputs, pinning examples and merge-request prerequisites.
 
 ### Migration from the previous `--validate`
 

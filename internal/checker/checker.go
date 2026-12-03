@@ -487,9 +487,10 @@ func displayPath(root, path string) string {
 
 func digest(profileData []byte, files []string, contents map[string][]byte) string {
 	h := sha256.New()
-	fmt.Fprintf(h, "profile\x00%x\x00", sha256.Sum256(profileData))
+	// Hash writes cannot fail.
+	_, _ = fmt.Fprintf(h, "profile\x00%x\x00", sha256.Sum256(profileData))
 	for _, path := range files {
-		fmt.Fprintf(h, "%s\x00%x\x00", filepath.ToSlash(path), sha256.Sum256(contents[path]))
+		_, _ = fmt.Fprintf(h, "%s\x00%x\x00", filepath.ToSlash(path), sha256.Sum256(contents[path]))
 	}
 	return fmt.Sprintf("%x", h.Sum(nil))
 }

@@ -19,7 +19,7 @@ import (
 // child servers that could survive process exit.
 func runValidation(opts checker.Options, format string, timeout time.Duration, stdout, stderr io.Writer) int {
 	if format != "text" && format != "json" {
-		fmt.Fprintf(stderr, "okf-mcp: unsupported report format %q (want text or json)\n", format)
+		_, _ = fmt.Fprintf(stderr, "okf-mcp: unsupported report format %q (want text or json)\n", format)
 		return 2
 	}
 	if timeout <= 0 {
@@ -48,7 +48,7 @@ func writeValidationReport(report checker.Report, format string, stdout, stderr 
 		encoder := json.NewEncoder(stdout)
 		encoder.SetIndent("", "  ")
 		if err := encoder.Encode(report); err != nil {
-			fmt.Fprintf(stderr, "okf-mcp: write report: %v\n", err)
+			_, _ = fmt.Fprintf(stderr, "okf-mcp: write report: %v\n", err)
 			return 2
 		}
 		return report.ExitCode()

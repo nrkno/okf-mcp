@@ -14,6 +14,8 @@ For reusable agent methodology, install the [portable OKF authoring skill](docs/
 
 For blocking local and CI checks, use the native [profile-driven validation command](docs/ci-validation.md). It validates the complete selected Markdown corpus and reports document, profile and graph violations through process exit codes, without an MCP client or agent.
 
+Reusable CI integrations are included: a [GitHub Action](action.yml) consumed with `uses: nrkno/okf-mcp@<full-commit>` and a [GitLab remote-include template](templates/validate-docs.yml). Both build the pinned validator source and run complete validation by default. See the [integration guide](docs/ci-validation.md#reusable-github-action) for inputs, immutable pins and additive pipeline setup.
+
 ## Installation
 
 Build from source:
@@ -217,7 +219,7 @@ Document-only mode can run when the automatically discovered profile is absent a
 
 All validation modes exit `0` only when their selected checks complete without blocking findings, `1` for violations and `2` when validation could not complete. The default text report goes to stderr; `--format json` produces a versioned report with its `mode` on stdout. `--timeout` defaults to `30s` and accepts positive durations.
 
-**Migration:** `--validate` now means complete validation. Existing callers that need document-only checks should select `--validate-docs`; this mode still validates formerly omitted files and makes document warnings blocking. The included pre-commit hook calls `--validate` and adopts the full gate. See [CI Documentation Validation](docs/ci-validation.md) for scope, failure semantics and GitLab/GitHub examples. Passing establishes the selected structural checks, not semantic satisfaction or merge-protection settings.
+**Migration:** `--validate` now means complete validation. Existing callers that need document-only checks should select `--validate-docs`; this mode still validates formerly omitted files and makes document warnings blocking. The included pre-commit hook calls `--validate` and adopts the full gate. See [CI Documentation Validation](docs/ci-validation.md) for scope, failure semantics and the reusable GitLab/GitHub integrations. Passing establishes the selected structural checks, not semantic satisfaction or merge-protection settings.
 
 ### `--path string`
 

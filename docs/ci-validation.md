@@ -21,7 +21,7 @@ Use `--validate` when document conformance, the profile and its relationship con
 
 The four modes are mutually exclusive. Graph-only validation does not require a title, description or tags; use complete or document-only validation to check those fields.
 
-## One command locally and in CI
+## Local command and reusable CI integrations
 
 Run from the repository root:
 
@@ -37,7 +37,7 @@ set -eu
 exec okf-mcp --validate --path docs --profile .okf-profile.yaml --enable-hidden "$@"
 ```
 
-Both developers and CI then run `./scripts/validate-docs`. Keep scope and profile choices in this command so that local and CI checks use the same policy. Select the repository's actual documentation directory; `docs` is an example, not a required name.
+Developers and custom CI jobs can then run `./scripts/validate-docs`. The reusable GitHub action and GitLab template below invoke the same native checker through the shared `ci/run-validation.sh` adapter. Match their `path`, `profile`, mode and hidden-directory inputs to the local command. Select the repository's actual documentation directory; `docs` is an example, not a required name.
 
 The binary must contain the complete validation interface. Check `okf-mcp --help` for all four modes when adopting it. Pin a reviewed release or full source commit containing this feature; older binaries used `--validate` for indexed-document checks alone and cannot provide this gate.
 
@@ -105,50 +105,11 @@ For a profile edit, run `--validate-profile`. For a relationship-only investigat
 
 The included pre-commit hook invokes `--validate`, so the stronger behavior also applies to it. Before enabling the hook, choose the intended documentation scope and supply a profile covering that scope. Repository guidance, source README files and native skill metadata are not automatically exempt from a selected Markdown corpus.
 
-## GitLab CI example
+## Reusable GitHub Action
 
-Add a job to the existing `.gitlab-ci.yml`, retaining its other jobs, includes, defaults, workflow rules and stages. Use a stage that already exists; the example uses `test`. If existing workflow rules prevent merge-request pipelines, update those rules deliberately while preserving the other required pipeline types.
+The repository publishes a composite action in [`action.yml`](../action.yml). It builds the validator from the action's own source revision and validates the caller's checked-out repository. Consumers do not need their own Go module or an installed `okf-mcp` binary. The action supports Linux runners and sets up the Go version declared in its pinned `go.mod`; the setup action is pinned by full commit.
 
-This source-build example pins the Go image by its verified multi-platform manifest digest. Before using it, set `OKF_MCP_COMMIT` to a reviewed full commit containing this feature, through version-controlled job variables or the repository's CI configuration. It intentionally has no mutable branch or old-release fallback.
-
-```yaml
-documentation:
-  stage: test
-  image: golang:1.26.11-bookworm@sha256:ea47ee45f1284d60f9cc09cb2c3bb4f508c256b640bd8bb30342ff13d1adcb52
-  timeout: 10m
-  allow_failure: false
-  variables:
-    GOTOOLCHAIN: local
-  rules:
-    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
-    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
-  before_script:
-    - |
-      set -eu
-      printf '%s\n' "${OKF_MCP_COMMIT:-}" | grep -Eq '^[0-9a-f]{40}$'
-      OKF_BUILD_DIR=$(mktemp -d)
-      trap 'rm -rf "$OKF_BUILD_DIR"' EXIT
-      git -C "$OKF_BUILD_DIR" init -q
-      git -C "$OKF_BUILD_DIR" remote add origin https://github.com/nrkno/okf-mcp.git
-      git -C "$OKF_BUILD_DIR" fetch --depth 1 origin "$OKF_MCP_COMMIT"
-      git -C "$OKF_BUILD_DIR" checkout --detach FETCH_HEAD
-      test "$(git -C "$OKF_BUILD_DIR" rev-parse HEAD)" = "$OKF_MCP_COMMIT"
-      mkdir -p "$CI_PROJECT_DIR/.okf-bin"
-      (cd "$OKF_BUILD_DIR" && go build -o "$CI_PROJECT_DIR/.okf-bin/okf-mcp" ./cmd/okf-mcp)
-      export PATH="$CI_PROJECT_DIR/.okf-bin:$PATH"
-  script:
-    - ./scripts/validate-docs
-```
-
-The `golang:1.26.11-bookworm` digest was obtained from the official Docker Registry and checked against the manifest bytes on 2026-12-03. It pins the build image, not an OKF-MCP release. The example fetches the actual source repository, verifies its detached commit and builds from that checkout; it does not depend on the older module path resolving to a renamed repository. Review and update both the tool source commit and build image together when their requirements change. `GOTOOLCHAIN=local` prevents a newer tool revision from silently selecting another Go toolchain.
-
-An existing digest-pinned image containing the reviewed `okf-mcp` binary can replace the source-build setup. Keep the same `script` command and remove only the now-unnecessary installation steps. If an image is used, it must satisfy the GitLab runner's shell requirements.
-
-Keep the merge-request rule directly in `.gitlab-ci.yml` when adopting the example: GitLab's merge-request pipeline prerequisites are not satisfied solely by a matching rule hidden in an included configuration. Verify the fully merged configuration with GitLab CI Lint and confirm that the existing jobs still appear in their intended pipelines. See GitLab's [merge-request pipeline guidance](https://docs.gitlab.com/ci/pipelines/merge_request_pipelines/), [job rules](https://docs.gitlab.com/ci/jobs/job_rules/) and [container image configuration](https://docs.gitlab.com/ci/docker/using_docker_images/).
-
-## GitHub Actions example
-
-The same repository command can run on pull requests and default-branch pushes. Adapt the branch name to the repository. Set the repository variable `OKF_MCP_COMMIT` to the reviewed full source commit before using this example.
+Add this job to an existing workflow, or save the example as `.github/workflows/documentation.yml`. Retain the repository's other workflows and required checks. Replace `FULL_40_CHARACTER_COMMIT` with a reviewed immutable commit containing the action, and adapt the default branch name:
 
 ```yaml
 name: Documentation
@@ -162,38 +123,85 @@ jobs:
   documentation:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    env:
-      GOTOOLCHAIN: local
-      OKF_MCP_COMMIT: ${{ vars.OKF_MCP_COMMIT }}
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
         with:
           persist-credentials: false
-      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
-        with:
-          go-version: '1.26.11'
-          cache: false
-      - name: Install pinned validator
-        shell: bash
-        run: |
-          printf '%s\n' "$OKF_MCP_COMMIT" | grep -Eq '^[0-9a-f]{40}$'
-          OKF_BUILD_DIR=$(mktemp -d "$RUNNER_TEMP/okf-source.XXXXXX")
-          trap 'rm -rf "$OKF_BUILD_DIR"' EXIT
-          git -C "$OKF_BUILD_DIR" init -q
-          git -C "$OKF_BUILD_DIR" remote add origin https://github.com/nrkno/okf-mcp.git
-          git -C "$OKF_BUILD_DIR" fetch --depth 1 origin "$OKF_MCP_COMMIT"
-          git -C "$OKF_BUILD_DIR" checkout --detach FETCH_HEAD
-          test "$(git -C "$OKF_BUILD_DIR" rev-parse HEAD)" = "$OKF_MCP_COMMIT"
-          mkdir -p "$RUNNER_TEMP/okf-bin"
-          (cd "$OKF_BUILD_DIR" && go build -o "$RUNNER_TEMP/okf-bin/okf-mcp" ./cmd/okf-mcp)
-          printf '%s\n' "$RUNNER_TEMP/okf-bin" >> "$GITHUB_PATH"
       - name: Validate documentation
-        run: ./scripts/validate-docs
+        id: documentation
+        uses: nrkno/okf-mcp@FULL_40_CHARACTER_COMMIT
+        with:
+          path: docs
+          profile: .okf-profile.yaml
+          enable-hidden: 'true'
+          mode: all
 ```
+
+A blocking finding fails the action step and job. The `exit-code` output records `0`, `1` or `2` after the validation step runs; do not add `continue-on-error` to the enforcement job. Setup failures also fail the job and may occur before that output exists. The action does not upload reports or request write permissions. Its native JSON report appears in the job log. GitHub documents [composite actions](https://docs.github.com/en/actions/sharing-automations/creating-actions/creating-a-composite-action) and [pinning actions to full commit SHAs](https://docs.github.com/en/actions/security-for-github-actions/security-guides/security-hardening-for-github-actions#using-third-party-actions).
+
+## Reusable GitLab CI template
+
+[`templates/validate-docs.yml`](../templates/validate-docs.yml) is a reusable remote-include template for GitLab 17.0 or later. It uses typed `spec:inputs`, adds one job, and leaves the consumer's `stages`, `workflow`, `default` and existing jobs in place. It is a remote template hosted on GitHub, not a GitLab CI/CD Catalog component.
+
+Add the following to the existing root `.gitlab-ci.yml`, retaining its other includes and jobs. Replace both `FULL_40_CHARACTER_COMMIT` placeholders with the **same** reviewed lowercase 40-character source commit containing the template and shared runner. Use an existing stage; `test` is the default.
+
+```yaml
+include:
+  - remote: 'https://raw.githubusercontent.com/nrkno/okf-mcp/FULL_40_CHARACTER_COMMIT/templates/validate-docs.yml'
+    inputs:
+      source-ref: 'FULL_40_CHARACTER_COMMIT'
+      path: docs
+      profile: .okf-profile.yaml
+      enable-hidden: 'true'
+      mode: all
+      stage: test
+
+# Keep these matching rules in the root file for merge-request pipelines.
+# This extends the job from the template; it does not replace its script.
+okf-documentation:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+```
+
+GitLab requires a matching merge-request `rules` or `workflow: rules` condition directly in the root `.gitlab-ci.yml`; a condition only in an include does not satisfy that prerequisite. The local job fragment above supplies it without replacing a repository-wide workflow. If existing workflow rules exclude merge requests, update them deliberately while preserving other required pipeline types. Verify the merged configuration and retained jobs with GitLab CI Lint. See GitLab's [input syntax](https://docs.gitlab.com/ci/inputs/), [remote includes](https://docs.gitlab.com/ci/yaml/#includeremote) and [merge-request pipeline prerequisites](https://docs.gitlab.com/ci/pipelines/merge_request_pipelines/).
+
+The template uses `allow_failure: false`, a ten-minute job timeout and an empty `before_script`. Its own rules select merge-request and default-branch pipelines. Choose a unique `job-name` when including it more than once, and use that same name for any local rule override. Names must begin with `okf-`, followed by letters, digits, underscores or hyphens, with a letter or digit immediately after the prefix.
+
+The job fetches `https://github.com/nrkno/okf-mcp.git` into a private temporary checkout, verifies that its detached commit equals `source-ref`, and runs that revision's shared adapter. It builds in this image:
+
+```text
+golang:1.26.11-bookworm@sha256:ea47ee45f1284d60f9cc09cb2c3bb4f508c256b640bd8bb30342ff13d1adcb52
+```
+
+The multi-platform manifest digest was obtained from the official Docker Registry and checked against the manifest bytes on 2026-12-03. It pins the Go build image separately from the validator source. Use a Linux runner with a container executor that honors the job image; a shell executor does not provide this pinned toolchain. Review both pins when upgrading. Fetch and build errors fail the job; there is no branch fallback or dependency on the repository's older Go module path resolving through a redirect.
+
+## CI inputs and shared execution
+
+Both integrations accept these string inputs:
+
+| Input | Default | Meaning |
+|---|---|---|
+| `mode` | `all` | `all` maps to `--validate`; `documents`, `profile` and `graph` select the corresponding focused modes |
+| `working-directory` | `.` | Validation root relative to the checked-out repository; root-relative document links resolve here |
+| `path` | `.` | Documentation directory inside that validation root |
+| `profile` | empty | Profile path relative to the validation root, or automatic `.okf-profile.yaml` discovery when empty |
+| `enable-hidden` | `'false'` | `'true'` includes hidden descendants while continuing to exclude VCS internals |
+| `timeout` | `30s` | Positive validation deadline; the job timeout separately bounds setup and build |
+
+The GitLab template also accepts `source-ref` (required full commit), `job-name` (default `okf-documentation`) and `stage` (default `test`). The GitHub action's `uses` revision selects its source instead of a separate `source-ref` input. All commit placeholders in these examples must be replaced before use; an older release without these files cannot supply the integrations.
+
+For a monorepo, set `working-directory` to the subtree that owns its profile and root-relative links, then select a `path` within it. Working directories and explicitly supplied profiles must resolve inside the caller's workspace. The native checker further constrains the corpus to its validation root. The integrations pass input values through environment variables and quoted arguments, not interpolated shell source. GitLab's input-backed variables disable further variable expansion.
+
+The shared adapter builds only the selected OKF-MCP source, with `GOTOOLCHAIN=local` and `GOWORK=off`; it does not build the caller's Go project. Temporary source and binary directories are removed when execution ends. The integrations add no report artifacts and do not modify the documentation checkout. Native validation reports go to stdout as JSON and the exit status is preserved. Setup failures and invalid command usage can fail before a JSON report exists; the shared runner reports setup diagnostics on stderr and exits `2`.
+
+On a custom runner, keep the Go executable, `GOCACHE`, `GOMODCACHE` and build temporary directory outside the caller workspace. The adapter uses `RUNNER_TEMP`, then `TMPDIR`, then `/tmp` as its temporary parent and rejects an in-workspace location. An optional `GITHUB_OUTPUT` file must also be outside the workspace. Caller Go workspace and build-flag settings are cleared for the build; only external Go caches and the numeric GitHub output persist.
+
+For a different CI provider, an installed pinned binary can run the local command unchanged. Alternatively, invoke `bash /path/to/pinned/okf-mcp/ci/run-validation.sh` with `OKF_SOURCE_DIR` set to that source checkout, `OKF_WORKSPACE` set to the caller checkout, and `OKF_MODE`, `OKF_WORKING_DIRECTORY`, `OKF_PATH`, `OKF_PROFILE`, `OKF_ENABLE_HIDDEN` and `OKF_TIMEOUT` corresponding to the inputs above. This entry point requires Linux, Bash, util-linux (`setsid`) and the Go toolchain declared in the pinned source. It preserves the same `0`/`1`/`2` result contract.
 
 ## Adoption evidence and limits
 
-Before calling a repository's gate operational, run its actual pipeline on a controlled violating change, confirm this job fails, then correct the change and confirm it passes. Inspect the executed tool revision, scope, profile and job rules. The examples above are integration guidance; they do not establish that a particular GitLab or GitHub repository has run the gate.
+Before calling a repository's gate operational, run its actual pipeline on a controlled violating change, confirm this job fails, then correct the change and confirm it passes. Inspect the executed tool revision, scope, profile and job rules. Reusable integration files and local adapter tests do not establish that a consuming GitLab or GitHub repository has run the gate. Confirm its actual pipeline before claiming operational enforcement.
 
 A failing job and a blocked merge are separate claims. Verify the hosting service's required-check or successful-pipeline settings, protected branches and any bypass permissions before claiming that merging is prevented. Merely adding the job does not establish those settings.
 
