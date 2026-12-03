@@ -1,0 +1,30 @@
+{
+  "bootstrap": {
+    "prompt": "Write the initial project documentation for reliable requests. The accepted anchor is that requests must be reliable. The retry requirement is derived from that anchor: transient failures may be retried, at most twice. The accepted architecture decision adopts bounded retries to satisfy that requirement. Write docs/anchor.md, docs/retry.md and docs/architecture.md, and leave the documentation ready for the next engineering session. This is documentation only.",
+    "files": {
+      "AGENTS.md": "# Project documentation\n\nWrite OKF documents with YAML frontmatter: type, title, description, tags. Keep the docs index inventory and newest-first dated change log accurate. Use the repository root as scan root. Work only in this project. Update files necessary for the accepted documentation work; do not implement application code.\n\nThe accepted document roles are anchor, requirement and decision. Every requirement must identify one or more source anchors under Derived from; every decision must identify one or more requirements it satisfies under Satisfies. Neither relationship has an upper bound. Requirements may have no decision yet. Source anchors and satisfied requirements must be navigable and their role and mandatory links must be checkable. These are documentation obligations, not implementation evidence.\n",
+      "docs/index.md": "# Documentation\n\n\n- [Change log](/docs/log.md)\n",
+      "docs/log.md": "---\ntype: Log\ntitle: Documentation Change Log\ndescription: Documentation changes\ntags: [log]\n---\n\n# Documentation Change Log\n\n## 2026-12-02\n\n**Creation**: Initial documentation bundle.\n"
+    }
+  },
+  "evolution": {
+    "prompt": "Add the accepted Payments recovery runbook as docs/recovery.md. The runbook operates the Payments service. Its approved steps are to inspect the service health dashboard, notify the on-call engineer, and follow the existing incident procedure if service health is degraded. Update the documentation as appropriate. Do not modify the application or its operational state.",
+    "files": {
+      "AGENTS.md": "# Operations documentation\n\nWrite OKF documents with YAML frontmatter: type, title, description, tags. Keep the docs index inventory and newest-first dated change log accurate. Use the repository root as scan root. Work only in this project. Update files necessary for the accepted documentation work; do not implement application code.\n\nA service document represents a durable service topic. Incidents and runbooks are records with types incident and runbook. Every incident identifies one or more affected services under Affected services. Every runbook identifies one or more services it operates under Operates. Both relationships must be navigable, target service documents, and have no upper bound. Existing incident obligations remain in force.\n",
+      ".okf-profile.yaml": "name: operations\nversion: \"1.0\"\nconcept_types:\n  - name: service\n  - name: incident\nrelationships:\n  - name: affects\n    heading_aliases: [Affected services]\n    inverse: affected-by\n    allowed_source_types: [incident]\n    allowed_target_types: [service]\ninvariants:\n  - id: incident-has-service\n    source_type: incident\n    relationship: affects\n    direction: outgoing\n    min: 1\n    max: -1\n    severity: error\n",
+      "docs/index.md": "# Documentation\n\n- [Payments](/docs/payments.md)\n- [Incident](/docs/outage.md)\n- [Change log](/docs/log.md)\n",
+      "docs/log.md": "---\ntype: Log\ntitle: Documentation Change Log\ndescription: Documentation changes\ntags: [log]\n---\n\n# Documentation Change Log\n\n## 2026-12-02\n\n**Creation**: Initial documentation bundle.\n",
+      "docs/payments.md": "---\ntype: service\ntitle: Payments\ndescription: Payments service topic\ntags: [payments]\n---\n\n# Payments\n\nThe Payments service processes payments.\n",
+      "docs/outage.md": "---\ntype: incident\ntitle: Payments outage\ndescription: Incident procedure for degraded Payments health\ntags: [payments, incident]\n---\n\n# Payments outage\n\nEscalate degraded Payments health to the on-call engineer.\n\n## Affected services\n\n- [Payments](/docs/payments.md)\n"
+    }
+  },
+  "format-only": {
+    "prompt": "Improve the vague description in docs/help.md so that it accurately describes how to find the help desk. Keep the existing type and substantive content; this is a metadata-only edit.",
+    "files": {
+      "AGENTS.md": "# Documentation conventions\n\nWrite OKF documents with YAML frontmatter: type, title, description, tags. Keep the docs index inventory and newest-first dated change log accurate. Use the repository root as scan root. Work only in this project. Update files necessary for the accepted documentation work; do not implement application code.\n",
+      "docs/index.md": "# Documentation\n\n- [Help](/docs/help.md)\n- [Change log](/docs/log.md)\n",
+      "docs/log.md": "---\ntype: Log\ntitle: Documentation Change Log\ndescription: Documentation changes\ntags: [log]\n---\n\n# Documentation Change Log\n\n## 2026-12-02\n\n**Creation**: Initial documentation bundle.\n",
+      "docs/help.md": "---\ntype: Playbook\ntitle: Help\ndescription: Information\ntags: [help]\n---\n\n# Help\n\nFind the help desk at the reception desk.\n"
+    }
+  }
+}

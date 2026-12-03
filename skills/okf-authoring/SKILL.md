@@ -1,6 +1,6 @@
 ---
 name: okf-authoring
-description: Discover and consume OKF knowledge for agent tasks; author and maintain OKF metadata, profiles, relationships, indexes and logs, and verify their representation. Not for deciding whether substantive product or technical content is correct.
+description: Discover and consume OKF knowledge for agent tasks; author and maintain OKF metadata, .okf-profile.yaml, concept types, relationships, invariants, indexes and logs, and verify their representation. Use when establishing or evolving a structured OKF corpus or diagnosing missing graph enforcement. Not for deciding whether substantive product or technical content is correct.
 compatibility: Requires repository read access and a configured okf-mcp server for observed tool verification; profile checks require graph-capable tools.
 license: MIT
 ---
@@ -17,6 +17,16 @@ Turn accepted documentation content and actual cross-document dependencies into 
 4. Distinguish content documents, reserved files, and non-document assets. Native `SKILL.md` uses harness metadata such as `name`/`description`; do not force an OKF `type` into it. Companion methodology, fixtures and code are not automatically corpus documents. Explicitly identify any intentionally published reference documents.
 
 Read the direct [format reference](references/okf-standard.md) for this repository's OKF v0.1 conventions and the direct [profile reference](references/profile-format.md) before editing a profile. These shipped references are synchronized release snapshots, not a second independently maintained schema. The upstream [OKF v0.2 specification](https://github.com/GoogleCloudPlatform/open-knowledge-format/blob/main/SPEC.md) defines newer, optional provenance/trust/lifecycle fields. **Do not silently claim that this server or its v0.1 reference implements every v0.2 feature.** Apply target-repository rules and the observed server version; report mismatches rather than inventing support.
+
+## Establish or evolve the repository profile
+
+For a structured knowledge corpus, establish a version-controlled `.okf-profile.yaml` at the intended scan root from the outset. A profile is optional for OKF format conformance, but a corpus expected to support typed relationships or enforce graph obligations needs an applicable profile. This includes documentation-only projects with anchors, requirements, architecture and decisions; do not defer the profile until implementation or wait for a separate profile request.
+
+- **Absent profile:** create a minimal profile with the affected documents whenever the authorized authoring work establishes a structured knowledge corpus. Derive it from accepted document roles, relationship semantics and structural obligations. If meaning or authority to edit shared configuration is unresolved, propose the concrete change and report enforcement as incomplete rather than inventing rules or claiming validation.
+- **Existing profile:** inspect the active file (including an explicit `--profile` override) on every structured authoring change. Update it when a new concept type, relationship, heading alias, topic representation or accepted structural obligation is not covered by the model. Reuse existing types and relationships when they fit; a new record or tag alone need not change the profile. Do not create a competing nested profile: one startup-selected profile governs the scanned corpus.
+- **Read-only or formatting-only work:** do not create a profile or impose cardinalities merely to use OKF. If no semantic model is required, ordinary format checks and untyped navigation can be sufficient.
+
+Treat the profile, links and verification as one coherent change. Check affected existing documents as well as new records. Changing an alias, type selector or cardinality can change interpretation across the entire scan root. Maintain accepted invariants as the model evolves; do not remove, relax or replace them simply to obtain a passing graph.
 
 ## Consume task-relevant knowledge
 
@@ -40,6 +50,21 @@ The **source contains the link**; the **target is the linked document**. If `req
 Choose a small vocabulary that expresses genuine relationships, consolidating repeated patterns where useful. Distinguish reference, dependency, derivation, implementation and supersession only when the source material supports that distinction. Do not manufacture edges to satisfy a desired coverage number, infer a dependency merely from co-occurrence, or rewrite substantive meaning to make a graph green. If meaning is unresolved, identify the question and keep the affected classification explicit rather than deciding it in the profile.
 
 ## Realize the profile and documents
+
+### Model concepts, topics and records
+
+Start with the questions the corpus must answer. A concept type describes a reusable document role, not its subject, filename or individual identity. Derive roles from the inventory and accepted content model; declare each as `concept_types: [{name: ...}]` using exact frontmatter `type` values. Add a type when a distinct role matters for retrieval or relationships. Use tags for cross-cutting subjects; create a first-class topic document when it has its own durable knowledge and must be a graph endpoint. Individual records are nodes, not new types per record. The profile has no separate topic registry: model topics through documents, metadata and relationships rather than inventing a YAML field.
+
+For example, an operations corpus may have a `service` concept for each service (a durable topic), an `incident` record for each incident, and a `decision` record for each decision. A `networking` tag can span all three. If accepted content and queries require these links:
+
+| Question | Written link and heading | Relationship and allowed endpoints |
+|---|---|---|
+| Which service did an incident affect? | `incident` links to `service` under `Affected services` | `affects`, inverse `affected-by`, source `[incident]`, target `[service]` |
+| Which incident did a decision address? | `decision` links to `incident` under `Addresses` | `addresses`, inverse `addressed-by`, source `[decision]`, target `[incident]` |
+
+Declare `concept_types: [{name: service}, {name: incident}, {name: decision}]`. If every incident must identify one or more affected services, encode an invariant with a meaningful ID, `source_type: incident`, `relationship: affects`, `direction: outgoing`, `min: 1`, `max: -1`, `severity: error`. Do not require decisions for every incident unless that is a separate accepted obligation. See the complete profile below for the field structure.
+
+**Declarations are not enforcement.** The loader stores concept names/aliases but does not reject unknown document types or normalize them. Compare the actual intended corpus inventory and exact frontmatter types to the declared vocabulary; supply `known_types` for single-file validation where appropriate. Relationship allow-lists report endpoint type mismatches; invariants count edges of a selected relationship. Neither makes `concept_types` a closed-schema gate or proves that relationships are true.
 
 ### Worked corpus-to-profile walkthrough
 
@@ -68,6 +93,11 @@ For the minimal choice above (ordinary reading remains untyped), the profile is:
 ```yaml
 name: traceability-example
 version: "1.0"
+concept_types:
+  - name: anchor
+  - name: requirement
+  - name: design
+  - name: Architecture
 relationships:
   - name: derived-from
     heading_aliases: [Derived from, Source goal]
@@ -91,8 +121,8 @@ invariants:
 
 ### Representation details
 
-- Preserve the repository's vocabulary when it already fits. Map observed headings to relationships; select allow-lists from actual frontmatter types. Use unique normalized heading aliases and exact case-sensitive types/names. Concept aliases do not rewrite types or expand allow-lists.
-- Derive cardinality constraints from accepted obligations, not aesthetic preferences. Include `relationship`, explicit node selector/direction, and intentional bounds. `max: -1` is unlimited; omitted/null maximum is zero. An incoming check names the original forward relationship, not its displayed inverse. Descriptions do not override fields.
+- Preserve the repository's vocabulary when it already fits. Map observed headings to relationships; select allow-lists from actual frontmatter types. Use unique canonical concept names, relationship names and invariant IDs within their respective collections, unique normalized heading aliases across relationships, and exact case-sensitive types/names. Check uniqueness after the loader's name trimming for relationships and invariant IDs. Consolidate equivalent relationships and compatible aliases into one definition; do not append a second definition with the same canonical name. The current loader rejects shared heading aliases but does not reject all duplicate identifiers: later relationship definitions can overwrite earlier name-based endpoint restrictions and inverse mappings. Concept aliases do not rewrite types or expand allow-lists. Check that every named endpoint/selector and invariant relationship is consistent with the intended vocabulary; the loader does not reject every misspelling or undeclared reference.
+- Derive cardinality constraints from accepted obligations, not aesthetic preferences. Include `relationship`, explicit node selector/direction, and intentional bounds. `max: -1` is unlimited; omitted/null maximum is zero. An incoming check names the original forward relationship, not its displayed inverse. Descriptions do not override fields. Counts are extracted edges, not distinct targets or necessarily valid endpoint types. Do not claim uniqueness, acyclicity, conditional rules or other constraints that the supported schema cannot express.
 - Confirm startup selection with stderr and graph tools. Explicit `--profile` fails on invalid input; invalid automatic discovery can fall back to an untyped default. Restart after profile changes. Do not mistake `profile_loaded: false` or zero findings for proof of intended enforcement.
 - Format ordinary documents with valid YAML and non-empty `type`; provide useful title, description, lowercase/hyphenated tags, and current timestamp where applicable. Use repository-appropriate headings and scan-root-relative cross-links. Check that the nearest heading really classifies each intended link. Unmapped headings produce `untyped` edges, not type violations.
 - This repository's `index.md` files have **no frontmatter**. Maintain a plain Markdown link inventory of **all applicable documents owned by that bundle**, including its log when applicable; no self-link is needed. Check actual targets, missing documents, renamed paths, and duplicate/stale entries. Do not flatten unrelated nested bundles into the parent inventory. Upstream OKF v0.2 permits a special root-index version declaration; do not assume this server's current reserved-file validator accepts it.
@@ -117,9 +147,9 @@ The upstream specification treats leading `/` links as **bundle-relative**, whil
 ## Verify the distinct claims
 
 1. Run `validate_doc` on changed documents/reserved files and the applicable corpus. Single-file `known_types` can describe the local vocabulary; bundle validation derives its vocabulary from indexed types. Neither proves substantive content truth.
-2. Check profile selection, typed/inverse edges, and `graph_integrity` for applicable type/cardinality constraints. Inspect findings and relevant dangling references; do not discard them to obtain a clean result. Profile integrity is **not** enforced by `validate_doc` or CLI `--validate`.
+2. For structured authoring, use the [setup guide](references/profile-setup.md) to load/reload the intended profile. Confirm startup selection, scan root, nonempty expected node types and representative forward/inverse edges. Run `graph_integrity` including `profile_violations` and `dangling`; inspect `profile_loaded` and findings against accepted constraints. Resolve relevant endpoint type warnings, cardinality violations and dangling links; an invalid typed edge can still satisfy a minimum, and a misspelled selector may check no nodes. Profile integrity is **not** enforced by `validate_doc` or CLI `--validate`. Do not report graph conformance while applicable violations remain or verification is unavailable. Apply existing repository acceptance/CI policy to graph findings; automatic blocking requires a separate consumer of graph results.
 3. Independently compare the actual bundle inventory with index links, and the changed-file list/current date with log entries. Implemented validation does not prove index completeness, log currency, tag style, timestamps, or correct bundle membership.
 4. Keep validation scopes explicit. A native skill metadata file can be correct for its harness yet fail OKF document validation if wrongly included. Validate document corpora, not arbitrary repository Markdown; do not modify valid native metadata solely to silence the wrong validator.
-5. Exercise a representative real relationship and a useful near-miss (such as a missing required link or wrong target type). Report observed results separately from proposed examples, unexecuted checks, and unavailable tools. No MCP access means verification remains unproven, not passed.
+5. For new or changed graph rules, exercise a representative valid relationship, a missing required link and a wrong target type in authorized disposable fixtures. Check expected rule IDs, severities and endpoints; do not weaken obligations to silence failures. For an unchanged model reuse applicable evidence and check affected links. Report observed results separately from proposed examples, unexecuted checks and unavailable tools. No MCP access means graph verification remains unproven, not passed.
 
-Return changed paths, bundle/index/log reconciliation, profile selection, observed conformance and graph results, and any unresolved boundary. Keep substantive correctness claims outside this skill's remit.
+Return changed paths, whether the profile was created, extended, reused or intentionally unnecessary (and why), bundle/index/log reconciliation, profile selection, observed conformance and graph results, and any unresolved boundary. Keep substantive correctness claims outside this skill's remit.
