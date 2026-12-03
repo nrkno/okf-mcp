@@ -108,10 +108,10 @@ func ParseContent(path string, data []byte) (Doc, bool, error) {
 	}
 
 	if fm.Title == "" {
-		fmt.Fprintf(os.Stderr, "okf-mcp: WARN: %s: missing title\n", path)
+		fmt.Fprintf(os.Stderr, "okf-mcp: WARN: %q: missing title\n", path)
 	}
 	if fm.Description == "" {
-		fmt.Fprintf(os.Stderr, "okf-mcp: WARN: %s: missing description\n", path)
+		fmt.Fprintf(os.Stderr, "okf-mcp: WARN: %q: missing description\n", path)
 	}
 
 	return doc, true, nil

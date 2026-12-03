@@ -16,6 +16,8 @@ For blocking local and CI checks, use the native [profile-driven validation comm
 
 Reusable CI integrations are included: a [GitHub Action](action.yml) consumed with `uses: nrkno/okf-mcp@<full-commit>` and a [GitLab remote-include template](templates/validate-docs.yml). Both build pinned validator source and default to complete validation with `require-profile: 'true'`. Set that input to `'false'` for an intentional profile-free corpus. See the [integration guide](docs/ci-validation.md#reusable-github-action) for inputs, immutable pins and additive pipeline setup.
 
+For a visual or machine-readable export, use `okf-mcp --render --path docs`. Choose Mermaid (default), plain text, Graphviz DOT or JSON with `--render-format`. See [Documentation Graph Rendering](docs/graph-rendering.md) for formats, scope and the distinction between exporting and validating a graph.
+
 ## Installation
 
 Build from source:
@@ -44,7 +46,7 @@ The hook requires `okf-mcp` to be on `PATH` (see [Installation](#installation) a
 
 ## Usage
 
-`okf-mcp` must be run from the repo root — the working directory is the scan root. It speaks stdio MCP (JSON-RPC over stdin/stdout).
+`okf-mcp` must be run from the repo root — the working directory is the scan root. With no validation or rendering mode selected, it speaks stdio MCP (JSON-RPC over stdin/stdout).
 
 Add it to your MCP host config. For Claude Desktop (`~/Library/Application Support/Claude/claude_desktop_config.json`):
 
@@ -173,8 +175,8 @@ Files are skipped when any of the following apply:
 When `title` or `description` is missing, a warning is written to stderr but the file is still indexed:
 
 ```
-okf-mcp: WARN: docs/auth.md: missing title
-okf-mcp: WARN: docs/auth.md: missing description
+okf-mcp: WARN: "docs/auth.md": missing title
+okf-mcp: WARN: "docs/auth.md": missing description
 ```
 
 ## CLI flags
@@ -189,12 +191,14 @@ Flags:
   -validate-docs    Validate document conformance, then exit
   -validate-profile Validate profile schema and rule references, then exit
   -validate-graph   Validate graph prerequisites and relationships, then exit
-  -path string      Path to validate (relative to cwd) (default ".")
+  -render           Export the documentation graph, then exit
+  -render-format string Graph output: mermaid, text, dot or json (default "mermaid")
+  -path string      Validation or rendering directory within cwd (default ".")
   -enable-hidden    Traverse hidden directories (except .git, .hg, .svn)
   -profile string   Path to an .okf-profile.yaml file (auto-discovered by default)
-  -require-profile  Fail if no profile is available for validation
+  -require-profile  Require a profile for validation or rendering
   -format string    Validation output: text or json (default "text")
-  -timeout duration Validation deadline (default 30s)
+  -timeout duration Validation or rendering deadline (default 30s)
 ```
 
 ### Validation modes
@@ -222,9 +226,26 @@ All validation modes exit `0` only when their applicable and required checks com
 
 **Migration:** `--validate` now means every applicable check. Existing callers that need document-only checks should select `--validate-docs`; this mode still validates formerly omitted files and makes document warnings blocking. Add `--require-profile` for mandatory profile enforcement. The included pre-commit hook calls `--validate`. See [CI Documentation Validation](docs/ci-validation.md) for scope, failure semantics and reusable integrations. Passing establishes selected structural checks, not semantic satisfaction or merge-protection settings.
 
+### Graph rendering
+
+Export graph source or structured data without starting the MCP server:
+
+```sh
+okf-mcp --render --path docs > okf-graph.mmd
+okf-mcp --render --path docs --render-format text
+okf-mcp --render --path docs --render-format dot > okf-graph.dot
+okf-mcp --render --path docs --render-format json > okf-graph.json
+```
+
+Mermaid is the default. DOT can be converted separately with Graphviz, for example `dot -Tsvg okf-graph.dot -o okf-graph.svg`. The binary does not require or invoke an external renderer. Artifacts go to stdout; diagnostics go to stderr.
+
+The export includes indexed concepts and authored forward relationships, preserving duplicate links without adding derived inverse edges. Reserved and unindexed Markdown are listed separately, and dangling references remain diagnostics rather than invented concept nodes. Empty graphs and graphs with rule violations can be exported. An absent optional profile produces an untyped graph and a notice; an invalid discovered profile or missing explicit/required profile fails.
+
+`--render` cannot be combined with validation modes or `--format`; use `--render-format` for export formats. Successful rendering exits `0`; usage, capture, timeout and output failures exit `2`. Success establishes that an export was produced, not that documentation or relationships passed validation. See [Documentation Graph Rendering](docs/graph-rendering.md) for the JSON contract, omitted files, deterministic ordering and consistency limits.
+
 ### `--path string`
 
-Path of the directory to validate, relative to cwd by default. Defaults to `.` (the cwd). Applies to validation modes that scan documents; profile-only validation needs no corpus scan.
+Path of the directory to validate or render, relative to cwd by default. Defaults to `.` (the cwd). Applies to rendering and validation modes that scan documents; profile-only validation needs no corpus scan.
 
 ```sh
 okf-mcp --validate --path docs
@@ -235,7 +256,7 @@ The selected directory must stay within cwd, which remains the root for reported
 
 ### `--enable-hidden`
 
-The scanner skips hidden directories by default — any directory whose name starts with `.` (e.g. `.git`, `.opencode`) is invisible to the index. `--enable-hidden` opts in to traversing those directories. The flag composes with the server and all validation modes that scan documents:
+The scanner skips hidden directories by default — any directory whose name starts with `.` (e.g. `.git`, `.opencode`) is invisible to the index. `--enable-hidden` opts in to traversing those directories. The flag composes with the server, rendering and all validation modes that scan documents:
 
 ```sh
 # Serve a multi-bundle repo where one bundle lives in .opencode/architecture/

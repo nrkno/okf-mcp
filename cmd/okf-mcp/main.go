@@ -1013,12 +1013,25 @@ func main() {
 	validateDocs := flag.Bool("validate-docs", false, "Validate document conformance only, using profile types when available")
 	validateProfile := flag.Bool("validate-profile", false, "Validate profile schema and rule references only")
 	validateGraph := flag.Bool("validate-graph", false, "Validate graph integrity, using profile rules when available")
+	renderFlag := flag.Bool("render", false, "Export the documentation graph, then exit (does not enforce validation)")
+	renderFormat := flag.String("render-format", "mermaid", "Graph export format: mermaid, text, dot or json (requires --render)")
 	requireProfile := flag.Bool("require-profile", false, "Require a valid profile; never skip profile-dependent checks when absent")
-	validatePath := flag.String("path", ".", "Validation corpus directory within cwd (graph links remain relative to cwd)")
+	validatePath := flag.String("path", ".", "Validation or rendering corpus directory within cwd (links remain relative to cwd)")
 	enableHidden := flag.Bool("enable-hidden", false, "Traverse hidden directories (except .git, .hg, .svn)")
 	profileFlag := flag.String("profile", "", "Path to an OKF relationship profile YAML file")
 	format := flag.String("format", "text", "Validation report format: text (stderr) or json (stdout)")
-	timeout := flag.Duration("timeout", 30*time.Second, "Maximum validation duration (positive duration)")
+	timeout := flag.Duration("timeout", 30*time.Second, "Maximum validation or rendering duration (positive duration)")
+	flag.Usage = func() {
+		out := flag.CommandLine.Output()
+		_, _ = fmt.Fprintln(out, "Usage: okf-mcp [flags]")
+		_, _ = fmt.Fprintln(out, "Serve MCP on stdio, or select one validation mode or --render and exit.")
+		_, _ = fmt.Fprintln(out, "\nFlags:")
+		flag.PrintDefaults()
+		_, _ = fmt.Fprintln(out, "\nExamples:")
+		_, _ = fmt.Fprintln(out, "  okf-mcp --validate --path docs --require-profile")
+		_, _ = fmt.Fprintln(out, "  okf-mcp --render --path docs > graph.mmd")
+		_, _ = fmt.Fprintln(out, "  okf-mcp --render --path docs --render-format json > graph.json")
+	}
 	flag.Parse()
 
 	cwd, err := os.Getwd()
@@ -1042,6 +1055,19 @@ func main() {
 			opts.Mode = mode.mode
 		}
 	}
+	visited := make(map[string]bool)
+	flag.Visit(func(f *flag.Flag) { visited[f.Name] = true })
+	if *renderFlag {
+		if count != 0 || flag.NArg() != 0 || visited["format"] {
+			fmt.Fprintln(os.Stderr, "okf-mcp: --render cannot be combined with validation modes, --format or positional arguments; use --render-format to select the graph format")
+			os.Exit(2)
+		}
+		os.Exit(runRendering(opts, *renderFormat, *timeout, os.Stdout, os.Stderr))
+	}
+	if visited["render-format"] {
+		fmt.Fprintln(os.Stderr, "okf-mcp: --render-format requires --render")
+		os.Exit(2)
+	}
 	if count > 1 || flag.NArg() != 0 {
 		r := checker.Incomplete(opts, fmt.Errorf("select exactly one validation mode and no positional arguments"))
 		os.Exit(writeValidationReport(r, *format, os.Stdout, os.Stderr))
@@ -1049,14 +1075,8 @@ func main() {
 	if count == 1 {
 		os.Exit(runValidation(opts, *format, *timeout, os.Stdout, os.Stderr))
 	}
-	var validationOption bool
-	flag.Visit(func(f *flag.Flag) {
-		if f.Name == "path" || f.Name == "format" || f.Name == "timeout" || f.Name == "require-profile" {
-			validationOption = true
-		}
-	})
-	if validationOption {
-		fmt.Fprintln(os.Stderr, "okf-mcp: --path, --format, --timeout and --require-profile require a validation mode")
+	if visited["path"] || visited["format"] || visited["timeout"] || visited["require-profile"] {
+		fmt.Fprintln(os.Stderr, "okf-mcp: --path, --timeout and --require-profile require a validation mode or --render; --format requires a validation mode")
 		os.Exit(2)
 	}
 

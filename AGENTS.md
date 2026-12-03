@@ -2,11 +2,13 @@
 
 ## 1. Overview
 
-**plattform-okf-mcp** is a standalone Go MCP server that scans an OKF-conformant repository for markdown files, builds an in-memory index from YAML frontmatter, and exposes thirteen tools — six core tools (`list_tags`, `list_docs`, `get_doc`, `validate_doc`, `get_index`, `get_log`) and seven graph tools (`graph_concept`, `graph_relationships`, `graph_trace`, `graph_search`, `graph_integrity`, `graph_coverage`, `graph_context`) — so agents can query documentation and navigate relationships between documents without traversing files directly. It also provides complete `--validate` CLI checks, focused `--validate-docs`, `--validate-profile` and `--validate-graph` modes, profile selection and a pre-commit hook invoking complete validation.
+**plattform-okf-mcp** is a standalone Go MCP server that scans an OKF-conformant repository for markdown files, builds an in-memory index from YAML frontmatter, and exposes thirteen tools — six core tools (`list_tags`, `list_docs`, `get_doc`, `validate_doc`, `get_index`, `get_log`) and seven graph tools (`graph_concept`, `graph_relationships`, `graph_trace`, `graph_search`, `graph_integrity`, `graph_coverage`, `graph_context`) — so agents can query documentation and navigate relationships between documents without traversing files directly. It also provides complete `--validate` CLI checks, focused `--validate-docs`, `--validate-profile` and `--validate-graph` modes, profile selection and a pre-commit hook invoking complete validation. A separate `--render` mode exports the graph as Mermaid (default), text, Graphviz DOT or JSON through `--render-format`.
 
 Single binary — repository relationship profile optional for server navigation and applicable validation; required by profile-only checks, explicit paths or `--require-profile`; no database, no HTTP, no CGO. The current working directory is the scan root. Profile setup/schema are documented in `docs/okf-profile.md` and `docs/okf-profile-format.md`. CLI `--path` selects a directory inside cwd while retaining cwd-relative links. MCP `validate_doc` defaults to `type: all`; focused types are `doc`, `profile` and `graph`, with `docs` accepted as a `doc` alias. `file_path` and `known_types` require explicit doc/docs selection. Validation reloads the selected profile and returns `isError` for violations/incomplete results. A missing optional profile adds a nonblocking `PROFILE_MISSING` warning in all/graph results, pointing to `type: doc` for intentional document-only work. See `docs/ci-validation.md` for scope and exit semantics.
 
-Entry point: `cmd/okf-mcp/main.go` — selects a CLI validation mode or wires the thirteen MCP tool handlers and starts a stdio MCP server via `server.ServeStdio`. `cmd/okf-mcp/validation.go` formats validation reports and handles deadlines.
+Entry point: `cmd/okf-mcp/main.go` — selects CLI validation or rendering, or wires the thirteen MCP tool handlers and starts a stdio MCP server via `server.ServeStdio`. `cmd/okf-mcp/validation.go` formats validation reports and handles deadlines. `cmd/okf-mcp/render.go` captures and renders the graph under a deadline, writing artifacts to stdout and diagnostics to stderr.
+
+Rendering is an export, not validation: successful output exits 0 even for empty graphs, dangling references or graph rule violations; inability to produce the artifact exits 2. It preserves parser membership and reports non-concept/reserved Markdown separately. Malformed frontmatter YAML in non-reserved files, invalid selected/discovered profiles, input/read failures and observed changes fail export. `--render` is exclusive with validation modes and `--format`; `--render-format` requires `--render`. Rendering shares `--path`, `--profile`, `--require-profile`, `--enable-hidden` and `--timeout`. See `docs/graph-rendering.md`.
 
 ---
 
@@ -23,7 +25,8 @@ Entry point: `cmd/okf-mcp/main.go` — selects a CLI validation mode or wires th
 | `internal/graph`   | `Build()` — builds the directed graph projection from parsed docs and a profile; concept/relationship/trace/search/integrity/coverage/context queries |
 | `internal/linkextract` | `Extract(body, docDir, corpusRoot)` — parses Markdown AST with goldmark, extracts links, resolves targets, enforces corpus-root containment (I-30) |
 | `internal/profile` | `Load(path)`/`Default()` for MCP; `LoadStrict(path)`/`ParseStrict(data)` for blocking CLI schema, vocabulary and rule-reference checks; shared relationship classification |
-| `internal/checker` | `Run(ctx, opts)` — inventories and captures the selected corpus, runs all or focused checks with shared internals, detects changing inputs, returns versioned reports and exit statuses |
+| `internal/checker` | `Run(ctx, opts)` — blocking validation reports; `CaptureGraph(ctx, opts)` — captured graph and file inventories without conformance/invariant checks; both reuse input, scope and resource consistency helpers |
+| `internal/render` | `Render(ctx, graph, opts)` — deterministic Mermaid/text/DOT/JSON output from authored forward edges, with escaped labels and separate dangling/omission diagnostics |
 
 Tool handlers (`listTagsHandler`, `listDocsHandler`, `getDocHandler`, `validateDocHandler`, `getIndexHandler`, `getLogHandler`, `graphConceptHandler`, `graphRelationshipsHandler`, `graphTraceHandler`, `graphSearchHandler`, `graphIntegrityHandler`, `graphCoverageHandler`, `graphContextHandler`) live in `cmd/okf-mcp/main.go`. Tool definitions (`listTagsTool`, `listDocsTool`, `getDocTool`, `validateDocTool`, `getIndexTool`, `getLogTool`, `graphConceptTool`, `graphRelationshipsTool`, `graphTraceTool`, `graphSearchTool`, `graphIntegrityTool`, `graphCoverageTool`, `graphContextTool`) are package-level variables — tests in `cmd/okf-mcp/` share them directly for schema parity.
 
@@ -92,6 +95,7 @@ github.com/nrkno/plattform-okf-mcp/internal/graph
 github.com/nrkno/plattform-okf-mcp/internal/linkextract
 github.com/nrkno/plattform-okf-mcp/internal/profile
 github.com/nrkno/plattform-okf-mcp/internal/checker
+github.com/nrkno/plattform-okf-mcp/internal/render
 ```
 
 Do **not** reach for gopls to read file content, check test output, or run builds — use `Read` and `Bash` for those.
@@ -173,4 +177,5 @@ These docs are served by the `okf-mcp` server itself when running in this repo �
 | `docs/okf-standard.md`  | OKF frontmatter schema, type vocabulary, conventions                  |
 | `docs/deployment.md`    | Build, install, release binaries, validation CLI modes, pre-commit hook   |
 | `docs/ci-validation.md` | Complete and focused validation modes, strict profile rules, scope, reports, exit codes, migration and CI examples |
+| `docs/graph-rendering.md` | Mermaid/text/DOT/JSON graph exports, parser omissions, scope, profile loading, JSON schema, failure semantics and validation limits |
 | `docs/log.md`           | Chronological record of changes to docs/ files                        |
