@@ -3,6 +3,7 @@
 package scanner
 
 import (
+	"fmt"
 	"io/fs"
 	"path/filepath"
 	"strings"
@@ -25,7 +26,8 @@ var vcsDirs = map[string]bool{
 
 // ScanOptions controls optional scanner behaviour.
 type ScanOptions struct {
-	EnableHidden bool // traverse hidden directories (except VCS internals)
+	EnableHidden   bool // traverse hidden directories (except VCS internals)
+	RequireRegular bool // reject symlinks and non-regular Markdown inputs for blocking checks
 }
 
 // ScanResult holds the results of a full directory scan.
@@ -66,9 +68,24 @@ func ScanAll(dir string, opts ScanOptions) (ScanResult, error) {
 			}
 		}
 
+		// A symlinked directory can hide an entire corpus from WalkDir. Blocking
+		// validation rejects these entries instead of silently omitting them.
+		if opts.RequireRegular && d.Type()&fs.ModeSymlink != 0 {
+			return fmt.Errorf("unsupported symbolic link in validation scope: %s", path)
+		}
+
 		// Directories themselves are never added to results.
 		if d.IsDir() {
 			return nil
+		}
+		if opts.RequireRegular && (reserved[name] || filepath.Ext(name) == ".md") {
+			info, infoErr := d.Info()
+			if infoErr != nil {
+				return infoErr
+			}
+			if !info.Mode().IsRegular() {
+				return fmt.Errorf("unsupported non-regular Markdown file: %s", path)
+			}
 		}
 
 		// Rule 2: reserved filenames go into Reserved, not Docs (I-4).

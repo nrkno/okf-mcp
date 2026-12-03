@@ -3,12 +3,18 @@ type: Log
 title: Documentation Change Log
 description: Chronological record of changes to the docs/ bundle for plattform-okf-mcp.
 tags: [changelog, log, okf, multi-bundle]
-timestamp: 2026-12-03T11:13:00Z
+timestamp: 2026-12-03T12:12:37Z
 ---
 
 # Directory Update Log
 
 ## 2026-12-03
+
+**Update**: [Configuring an OKF Profile](/docs/okf-profile.md), [OKF Profile Format](/docs/okf-profile-format.md), [Portable OKF Authoring Skill](/docs/okf-authoring.md), [Architecture](/docs/architecture.md), `AGENTS.md`, `skills/okf-authoring/` — Reconcile the complete and focused validation modes with server-only behavior, strict profile checks and captured-input reports. Synchronize the portable field reference and teach installed-capability checks before relying on CLI enforcement. Correct only obsolete CLI assumptions in the existing evaluation specifications; no agent evaluation result is claimed.
+
+**Creation**: [CI Documentation Validation](/docs/ci-validation.md) — Document the complete `--validate` gate and focused `--validate-docs`, `--validate-profile` and `--validate-graph` modes, complete selected-file inventory, strict profile vocabulary and rule checks, blocking document/graph findings, input consistency, versioned output and distinct violation/incomplete exit statuses. Include additive GitLab and GitHub examples using a shared repository command and pinned tooling; distinguish structural success from semantic acceptance and hosting-service merge enforcement.
+
+**Update**: [Deployment](/docs/deployment.md), [Configuration](/docs/configuration.md), `README.md`, `docs/index.md` — Make `--validate` request all checks and document the narrower modes, migration from indexed-document-only validation, and the stronger pre-commit behavior. Explain scope, hidden directories, required/optional profile selection, explicit unchecked type vocabulary, timeout and output controls.
 
 **Update**: [Portable OKF Authoring Skill](/docs/okf-authoring.md), `skills/okf-authoring/SKILL.md`, `skills/okf-authoring/ASSESSMENT.md`, `skills/okf-authoring/evals/cases.json`, `testdata/okf-authoring-behavior/` — Distinguish explicitly requested profile competence from independent workspace behavior; add isolated ordinary-authoring scenarios and matched comparison procedure with evaluator-only criteria. Require unique concept/relationship names and invariant IDs and consolidation of equivalent relationship definitions. No live agent evaluation is claimed.
 

@@ -149,6 +149,34 @@ type ContextSlice struct {
 // frontmatter, extracts links, classifies them, resolves targets, and derives
 // inverse edges.
 func Build(docs []parser.Doc, dir string, prof *profile.Profile) *Graph {
+	return buildGraph(docs, dir, prof, func(doc parser.Doc) string {
+		// The interactive server retains a node when its live body cannot be
+		// read. Blocking validation uses BuildSnapshot instead.
+		body, _ := readBody(filepath.Join(dir, doc.FilePath), doc.BodyOffset)
+		return body
+	})
+}
+
+// BuildSnapshot derives the same projection as Build using captured full file
+// contents, keyed by root-relative document paths. Every indexed document must
+// have captured bytes and a valid body offset; incomplete snapshots are errors.
+// The caller must not mutate contents while this function runs.
+func BuildSnapshot(docs []parser.Doc, dir string, prof *profile.Profile, contents map[string][]byte) (*Graph, error) {
+	for _, doc := range docs {
+		data, ok := contents[doc.FilePath]
+		if !ok {
+			return nil, fmt.Errorf("graph: snapshot is missing %q", doc.FilePath)
+		}
+		if doc.BodyOffset < 0 || doc.BodyOffset > len(data) {
+			return nil, fmt.Errorf("graph: invalid body offset %d for %q (%d bytes)", doc.BodyOffset, doc.FilePath, len(data))
+		}
+	}
+	return buildGraph(docs, dir, prof, func(doc parser.Doc) string {
+		return string(contents[doc.FilePath][doc.BodyOffset:])
+	}), nil
+}
+
+func buildGraph(docs []parser.Doc, dir string, prof *profile.Profile, bodyForDoc func(parser.Doc) string) *Graph {
 	if prof == nil {
 		prof = profile.Default()
 	}
@@ -184,11 +212,7 @@ func Build(docs []parser.Doc, dir string, prof *profile.Profile) *Graph {
 	for i := range sorted {
 		doc := sorted[i]
 		absPath := filepath.Join(dir, doc.FilePath)
-		body, ok := readBody(absPath, doc.BodyOffset)
-		if !ok {
-			// Body read failed; the node exists but has no extractable links.
-			continue
-		}
+		body := bodyForDoc(doc)
 
 		docDir := filepath.Dir(absPath)
 		links := linkextract.Extract(body, docDir, dir)
@@ -207,17 +231,17 @@ func Build(docs []parser.Doc, dir string, prof *profile.Profile) *Graph {
 					Heading: link.Heading,
 					Line:    link.Line,
 				}
-			in := Edge{
-				Source:    doc.FilePath,
-				Target:    targetNode.FilePath,
-				Type:      prof.InverseName(relType),
-				Heading:   link.Heading,
-				InverseOf: relType,
-				Line:      link.Line,
-			}
-			// Out edge is stored keyed by its actual source; in edge by actual target.
-			g.OutEdges[doc.FilePath] = append(g.OutEdges[doc.FilePath], out)
-			g.InEdges[targetNode.FilePath] = append(g.InEdges[targetNode.FilePath], in)
+				in := Edge{
+					Source:    doc.FilePath,
+					Target:    targetNode.FilePath,
+					Type:      prof.InverseName(relType),
+					Heading:   link.Heading,
+					InverseOf: relType,
+					Line:      link.Line,
+				}
+				// Out edge is stored keyed by its actual source; in edge by actual target.
+				g.OutEdges[doc.FilePath] = append(g.OutEdges[doc.FilePath], out)
+				g.InEdges[targetNode.FilePath] = append(g.InEdges[targetNode.FilePath], in)
 			} else {
 				g.Dangling = append(g.Dangling, DanglingRef{
 					Source:  doc.FilePath,

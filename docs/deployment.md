@@ -3,14 +3,14 @@ type: Playbook
 title: Deployment
 description: How to build, install, run, test, validate, and release okf-mcp — from local development to production binaries.
 tags: [deployment, build, release, go, binary, install, validate, pre-commit]
-timestamp: 2026-10-10T00:00:00Z
+timestamp: 2026-12-03T12:12:37Z
 ---
 
 # Deployment
 
 ## Prerequisites
 
-- Go 1.26.5 or later (the version in `go.mod`).
+- Go 1.26.11 or later (the version in `go.mod`).
 
 ## Build from source
 
@@ -28,10 +28,12 @@ CGO_ENABLED=0 go build ./cmd/okf-mcp
 
 Disabling CGO produces a fully static binary with no external library dependencies. Recommended for container images and portable distribution.
 
-## Install via `go install`
+## Install from a source checkout
+
+From a checkout of `https://github.com/nrkno/okf-mcp`, run:
 
 ```sh
-go install github.com/nrkno/plattform-okf-mcp/cmd/okf-mcp@latest
+go install ./cmd/okf-mcp
 ```
 
 Installs the binary to `$GOPATH/bin` (or `$HOME/go/bin` if `GOPATH` is not set). Ensure that directory is on your `$PATH`.
@@ -65,34 +67,53 @@ okf-mcp: serving /path/to/your/repo
 
 In practice, the MCP host (opencode, Claude Desktop) starts `okf-mcp` as a subprocess and manages its lifecycle. The working directory is controlled by the host configuration — see [Configuration](/docs/configuration.md) for how to set it correctly.
 
-## Validating docs (`--validate`)
+## Validating documentation
 
-`okf-mcp` can validate OKF-conformant documents without starting the MCP server. Use the `--validate` flag:
+Run the complete profile-driven gate from the repository root:
 
 ```sh
-okf-mcp --validate              # validate the current working directory
-okf-mcp --validate --path docs/ # validate a specific path
+okf-mcp --validate --path docs --profile .okf-profile.yaml --enable-hidden
 ```
 
-The binary reads all `.md` files, checks frontmatter conformance, and prints findings to stderr. It exits before starting the MCP server.
+The command inventories the selected Markdown files before parsing, requires a strictly valid profile, derives known types from that profile, and checks document conformance, dangling references, relationship endpoints and all declared cardinality invariants. Document errors and warnings and every required graph finding block success. Missing or malformed documents cannot evade the gate by disappearing from the index. The command exits without starting the MCP server.
 
-### Exit codes
+For focused work, choose one of the narrower modes:
+
+```sh
+okf-mcp --validate-docs --path docs                # document conformance
+okf-mcp --validate-profile --profile domain.yaml   # profile syntax and rules
+okf-mcp --validate-graph --path docs               # graph prerequisites and relationships
+```
+
+All four modes are mutually exclusive. Document-only mode permits an absent automatically discovered profile and reports the type vocabulary as unchecked; an explicitly requested missing profile or any existing malformed profile fails. Graph-only mode checks indexability and declared types but does not check titles, descriptions or tags. Complete, profile-only and graph-only modes require a valid profile.
+
+### Exit codes and output
 
 | Exit code | Meaning |
 |-----------|---------|
-| 0 | All files conformant (zero errors, may have warnings) |
-| 1 | One or more errors found |
-| 2 | Infrastructure failure (bad path, scan error) |
+| `0` | All checks selected by the mode completed without blocking findings |
+| `1` | Document, profile or graph violations |
+| `2` | Validation could not complete: invalid usage, I/O failure, timeout or changing inputs |
+
+Text goes to stderr; `--format json` writes a versioned report with the selected `mode` to stdout. `--timeout` defaults to `30s` and must be positive. See [CI Documentation Validation](/docs/ci-validation.md) for scope selection, a shared local command, pinned-tool setup, GitLab and GitHub examples, failure handling and the limits of structural validation.
+
+### Migration from the previous `--validate`
+
+`--validate` previously checked indexed-document conformance, permitted warnings and omitted files that could not enter the index. It now requests complete document, profile and graph validation. Existing automation may fail until the selected corpus and profile meet the full contract.
+
+Change a formatting-only workflow to `--validate-docs`. This mode validates every selected file and treats document warnings as blocking; it does not preserve the previous omissions. A missing automatically discovered profile permits document checks but leaves type-vocabulary validation explicitly unchecked.
 
 ### Pre-commit hook
 
-A pre-commit hook is included at `.githooks/pre-commit` that validates the indexed corpus and reserved files before each commit. It silently omits files without an indexed type, including native skill metadata. Its success does not prove complete document inventory, index completeness or current-date log coverage; see [Portable OKF Authoring Skill](/docs/okf-authoring.md). Install it with:
+The included `.githooks/pre-commit` invokes `okf-mcp --validate`. It therefore requires a valid profile and runs the complete gate. Before enabling it, choose the intended documentation scope and ensure the profile describes the selected corpus. The unmodified hook selects the current working-directory tree; scope a repository-specific hook with `--path` when unrelated Markdown files are outside its OKF corpus.
+
+Install the hook with:
 
 ```sh
 git config core.hooksPath .githooks
 ```
 
-The hook requires `okf-mcp` to be on your `$PATH`. If the binary is not found, the hook prints an installation reminder and exits with code 1. If validation finds errors, the commit is blocked (exit 1). Warnings do not block the commit.
+The hook requires `okf-mcp` to be on `$PATH`. A missing executable prints an installation reminder and blocks the commit. Validation violations and operational failures also block the commit. A repository intentionally using document-only pre-commit checks can select `--validate-docs`; keep the complete `--validate` command in CI when all checks must be required.
 
 ## Development
 

@@ -9,10 +9,12 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
 
+	"github.com/nrkno/plattform-okf-mcp/internal/checker"
 	"github.com/nrkno/plattform-okf-mcp/internal/graph"
 	"github.com/nrkno/plattform-okf-mcp/internal/index"
 	"github.com/nrkno/plattform-okf-mcp/internal/logparser"
@@ -1128,16 +1130,54 @@ func logProfileLoaded(prof *profile.Profile, src profileSource) {
 }
 
 func main() {
-	validateFlag := flag.Bool("validate", false, "Validate document conformance and exit (no MCP server)")
-	validatePath := flag.String("path", ".", "Path to validate (relative to cwd)")
+	validateFlag := flag.Bool("validate", false, "Validate documents, profile and graph, then exit (no MCP server)")
+	validateDocs := flag.Bool("validate-docs", false, "Validate document conformance only, using profile types when available")
+	validateProfile := flag.Bool("validate-profile", false, "Validate profile schema and rule references only")
+	validateGraph := flag.Bool("validate-graph", false, "Validate graph integrity and its profile/indexability prerequisites only")
+	validatePath := flag.String("path", ".", "Validation corpus directory within cwd (graph links remain relative to cwd)")
 	enableHidden := flag.Bool("enable-hidden", false, "Traverse hidden directories (except .git, .hg, .svn)")
 	profileFlag := flag.String("profile", "", "Path to an OKF relationship profile YAML file")
+	format := flag.String("format", "text", "Validation report format: text (stderr) or json (stdout)")
+	timeout := flag.Duration("timeout", 30*time.Second, "Maximum validation duration (positive duration)")
 	flag.Parse()
 
 	cwd, err := os.Getwd()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "okf-mcp: failed to get working directory: %v\n", err)
-		os.Exit(1)
+		os.Exit(2)
+	}
+
+	modes := []struct {
+		selected bool
+		mode     checker.Mode
+	}{
+		{*validateFlag, checker.All}, {*validateDocs, checker.Documents},
+		{*validateProfile, checker.Profile}, {*validateGraph, checker.Graph},
+	}
+	count := 0
+	opts := checker.Options{Root: cwd, Path: *validatePath, Profile: *profileFlag, EnableHidden: *enableHidden}
+	for _, mode := range modes {
+		if mode.selected {
+			count++
+			opts.Mode = mode.mode
+		}
+	}
+	if count > 1 || flag.NArg() != 0 {
+		r := checker.Incomplete(opts, fmt.Errorf("select exactly one validation mode and no positional arguments"))
+		os.Exit(writeValidationReport(r, *format, os.Stdout, os.Stderr))
+	}
+	if count == 1 {
+		os.Exit(runValidation(opts, *format, *timeout, os.Stdout, os.Stderr))
+	}
+	var validationOption bool
+	flag.Visit(func(f *flag.Flag) {
+		if f.Name == "path" || f.Name == "format" || f.Name == "timeout" {
+			validationOption = true
+		}
+	})
+	if validationOption {
+		fmt.Fprintln(os.Stderr, "okf-mcp: --path, --format and --timeout require a validation mode")
+		os.Exit(2)
 	}
 
 	// Profile loading order: explicit flag → auto-discovered .okf-profile.yaml
@@ -1150,11 +1190,6 @@ func main() {
 		os.Exit(2)
 	}
 	logProfileLoaded(prof, profileSource)
-
-	if *validateFlag {
-		runValidate(*validatePath, *enableHidden)
-		return
-	}
 
 	fmt.Fprintf(os.Stderr, "okf-mcp: serving %s\n", cwd)
 
@@ -1187,31 +1222,6 @@ func main() {
 
 	if err := server.ServeStdio(s); err != nil {
 		fmt.Fprintf(os.Stderr, "okf-mcp: %v\n", err)
-		os.Exit(1)
-	}
-}
-
-// runValidate validates OKF docs at the given path and prints findings to stderr.
-func runValidate(path string, enableHidden bool) {
-	absPath, err := filepath.Abs(path)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "okf-mcp: invalid path: %v\n", err)
-		os.Exit(2)
-	}
-	localIdx := index.New(absPath, scanner.ScanOptions{EnableHidden: enableHidden}, profile.Default())
-	if err := localIdx.Rebuild(); err != nil {
-		fmt.Fprintf(os.Stderr, "okf-mcp: scan error: %v\n", err)
-		os.Exit(2)
-	}
-	result := validator.ValidateBundle(localIdx)
-	for _, f := range result.Findings {
-		fmt.Fprintf(os.Stderr, "%s: [%s] %s: %s\n",
-			f.File, f.Code, severityLabel(f.Severity), f.Message)
-	}
-	fmt.Fprintf(os.Stderr, "\n%d files: %d errors, %d warnings, %d notifications\n",
-		result.Summary.Files, result.Summary.Errors,
-		result.Summary.Warnings, result.Summary.Notifications)
-	if result.Summary.Errors > 0 {
 		os.Exit(1)
 	}
 }

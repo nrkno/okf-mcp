@@ -3,18 +3,18 @@ type: Architecture
 title: Architecture
 description: Internal structure of okf-mcp — packages, design invariants, the weighted scoring model used by get_doc, the multi-bundle support (--enable-hidden, bundle field, multi-log aggregation), and the graph projection over OKF documents (--profile, relationship classification, link extraction).
 tags: [architecture, scanner, parser, index, matcher, validator, logparser, graph, linkextract, profile, mcp, scoring, multi-bundle, hidden, projection]
-timestamp: 2026-10-10T00:00:00Z
+timestamp: 2026-12-03T12:12:37Z
 ---
 
 # Architecture
 
 ## What okf-mcp does
 
-`okf-mcp` is a stdio MCP server that makes OKF-conformant documentation queryable by agents. On every tool call it scans the process working directory recursively, builds an in-memory index from the YAML frontmatter of every conformant markdown file it finds, and serves thirteen tools — six core tools (`list_tags`, `list_docs`, `get_doc`, `validate_doc`, `get_index`, `get_log`) and seven graph tools (`graph_concept`, `graph_relationships`, `graph_trace`, `graph_search`, `graph_integrity`, `graph_coverage`, `graph_context`) — so agents can look up platform documentation and navigate relationships between documents without traversing the file tree themselves. It also provides `--validate` and `--profile` CLI flags and a pre-commit hook for validating doc conformance.
+`okf-mcp` is a stdio MCP server that makes OKF-conformant documentation queryable by agents. On every tool call it scans the process working directory recursively, builds an in-memory index from the YAML frontmatter of every conformant markdown file it finds, and serves thirteen tools — six core tools (`list_tags`, `list_docs`, `get_doc`, `validate_doc`, `get_index`, `get_log`) and seven graph tools (`graph_concept`, `graph_relationships`, `graph_trace`, `graph_search`, `graph_integrity`, `graph_coverage`, `graph_context`) — so agents can look up platform documentation and navigate relationships between documents without traversing the file tree themselves. It also provides complete `--validate` CLI checks, focused `--validate-docs`, `--validate-profile` and `--validate-graph` modes, profile selection and a pre-commit hook invoking complete validation.
 
 ## Internal packages
 
-The server is structured as nine internal packages under `internal/`, wired together in `cmd/okf-mcp/main.go`.
+The binary is structured as ten internal packages under `internal/`, wired together in `cmd/okf-mcp/main.go`.
 
 ### `internal/scanner`
 
@@ -24,15 +24,16 @@ Walks a directory tree using `filepath.WalkDir` and returns the absolute paths o
 2. Files named exactly `index.md` or `log.md` are collected as reserved files, not indexable docs (I-4, I-8).
 3. Files whose extension is not `.md` are skipped.
 
-`ScanOptions` is a one-field struct controlling the optional hidden-dir traversal:
+`ScanOptions` controls hidden-directory traversal and strict file-kind checks for CLI validation:
 
 ```go
 type ScanOptions struct {
-    EnableHidden bool // traverse hidden directories (except VCS internals)
+    EnableHidden   bool // traverse hidden directories (except VCS internals)
+    RequireRegular bool // reject symlinks and non-regular Markdown inputs
 }
 ```
 
-The VCS always-skip list is hard-coded in the scanner — it is a structural safety guard, not a policy knob users can override.
+The VCS always-skip list is hard-coded in the scanner — it is a structural safety guard, not a policy knob users can override. CLI corpus validation sets `RequireRegular`; the MCP server retains its existing scan behavior.
 
 Two entry points: `ScanAll(dir, opts)` returns both indexable and reserved file paths; `Scan(dir)` returns only indexable files and passes `ScanOptions{}` (flag off — backward-compatible wrapper).
 
@@ -47,13 +48,13 @@ Reads a single `.md` file, extracts the YAML frontmatter block delimited by `---
 
 The `Doc` struct fields: `Title`, `Description`, `Type`, `Tags`, `FilePath`, `BodyOffset`, `Bundle`. The `Bundle` field is set by the index package at `Rebuild` time, not by the parser — it is the relative path to the nearest ancestor directory containing `index.md`, or the file's immediate parent directory if no ancestor has one (I-17).
 
-The `DetectFrontmatter(content)` function is the single source of truth for frontmatter detection (I-15) — used by both `Parse` and the validator.
+The `DetectFrontmatter(content)` function is the single source of truth for frontmatter detection (I-15) — used by both `Parse` and the validator. `ParseContent(path, data)` shares the parsing logic with captured-byte CLI validation.
 
 ### `internal/index`
 
 Owns the in-memory doc slice and exposes operations for the MCP tools:
 
-- `New(dir string, opts scanner.ScanOptions) *Index` — creates an empty index rooted at `dir` with the given scan options.
+- `New(dir string, opts scanner.ScanOptions, prof *profile.Profile) *Index` — creates an empty index rooted at `dir` with the given scan options.
 - `Rebuild() error` — calls `scanner.ScanAll` (with the stored `opts`), then parser on each file, relativises paths to the scan root, computes the bundle field for each doc and reserved file (I-17), builds the graph projection via `graph.Build()` (I-20 through I-31), and atomically replaces the internal doc, reserved, and graph slices under a `sync.Mutex`.
 - `Docs() []parser.Doc` — returns a defensive copy of the current slice (safe for callers to mutate).
 - `Tags() []string` — returns a sorted, deduplicated list of all tags across all docs.
@@ -61,7 +62,7 @@ Owns the in-memory doc slice and exposes operations for the MCP tools:
 - `Tree() TreeNode` — returns the bundle tree built from docs and reserved files (I-11). Leaf nodes (files and reserved) carry a `Bundle` field; directory nodes do not.
 - `Graph() *graph.Graph` — returns the current graph projection built during the last Rebuild.
 
-Per-file parse errors are logged to stderr and skipped; they do not abort `Rebuild`. Zero conformant docs is logged as a warning but is not an error (invariant I-7).
+Per-file parse errors are logged to stderr and skipped; they do not abort the MCP `Rebuild` path. Zero conformant docs is logged as a warning but is not an error (invariant I-7). CLI validation uses `RebuildFromSnapshot(contents)` over captured file bytes, rejects parse failures and checks graph/index membership against its independent file inventory. This does not change MCP indexing omissions.
 
 ### `internal/matcher`
 
@@ -78,6 +79,15 @@ Checks OKF markdown files for frontmatter conformance. Used by both the `validat
 - `ValidateReserved(absPath, relPath)` — validates reserved files (index.md, log.md): checks only E3 with per-filename logic, plus N2/N3 for log.md.
 - `ValidateBundle(idx)` — validates all files in the index (dispatches to ValidateDoc and ValidateReserved).
 - `ValidatePaths(paths, knownTypes)` — validates specific absolute file paths.
+- `ValidateDocContent` / `ValidateReservedContent` — apply the same rules to captured file bytes so CLI checks do not reread changing inputs during evaluation.
+
+### `internal/checker`
+
+Runs the native blocking validation contract. `Run(ctx, opts)` selects all, document, profile or graph checks and returns a versioned `Report`; its `ExitCode()` maps complete success to `0`, violations to `1`, and inability to complete to `2`.
+
+The checker loads the profile strictly, inventories every selected Markdown file independently of parsing, captures the input bytes, and reuses the parser/validator/index/graph implementation. Full validation combines document errors/warnings with required dangling, endpoint and cardinality checks. Orphan and superseded-dependency findings are reported as nonblocking advisories; the report's `blocking` flag, not severity alone, determines gate failure. Focused modes retain only their named concern and its prerequisites. Document-only mode allows a missing discovered profile while explicitly reporting `type_vocabulary_checked: false`; an explicit missing or existing invalid profile fails.
+
+Before success, the checker verifies that the profile, file inventory and file contents still match the captured inputs. This is captured-byte evaluation with observed before/after consistency checks, not an atomic filesystem snapshot or a guarantee against edits after the run; CI should validate an immutable checkout. Reports include `mode`, `complete`, `checks_completed`, scope, file counts, input digest, findings and invariant match counts. No MCP subprocess, response parser or parallel vocabulary list is needed. `cmd/okf-mcp/validation.go` handles text/JSON output and the deadline. See [CI Documentation Validation](/docs/ci-validation.md) for the public contract and migration.
 
 ### `internal/logparser`
 
@@ -92,6 +102,7 @@ Parses the body of `log.md` (after frontmatter) into structured `LogEntry` slice
 Builds and queries the directed graph projection over OKF documents.
 
 - `Build(docs []parser.Doc, dir string, prof *profile.Profile) *Graph` — reads each document body from disk, extracts links via `linkextract.Extract()`, classifies each link against the profile, resolves target paths, populates nodes and adjacency maps, and records dangling references.
+- `BuildSnapshot(docs, dir, prof, contents)` — builds the same projection from captured bytes and rejects missing or invalid captured inputs, for blocking CLI checks.
 - `Concept(filePath string) (*Node, bool)` — looks up a concept by relative path.
 - `Search(query, typeFilter, tagFilter)` — scored text search over concepts using `internal/matcher`.
 - `Outgoing(filePath, typeFilter)` / `Incoming(filePath, typeFilter)` — edge lookups.
@@ -117,11 +128,12 @@ A link whose resolved path escapes `corpusRoot` is silently dropped — it is no
 Loads and validates OKF relationship-profile YAML files.
 
 - `Load(path string) (*Profile, error)` — loads a profile from disk and validates it (heading-alias uniqueness per I-31, required fields, cardinality consistency, direction/severity values).
+- `LoadStrict(path)` / `ParseStrict(data)` — require one complete supported YAML document, canonical vocabulary, unique identifiers and declared rule references; reject unsupported fields and cardinalities for CLI enforcement.
 - `Default() *Profile` — returns an empty profile; all links classify as `untyped`.
 - `ClassifyHeading(heading string) (relName string, found bool)` — maps a normalized heading to a relationship type.
 - `InverseName(relName string) string` — returns the inverse relationship name, or `"referenced_by"` as fallback.
 
-Profile resolution order at startup: explicit `--profile` path → auto-discovered `.okf-profile.yaml` in the scan root → `profile.Default()`. An invalid explicit path exits code 2; an invalid auto-discovered file logs a warning and falls back to the default.
+MCP profile resolution at startup: explicit `--profile` path → auto-discovered `.okf-profile.yaml` in the scan root → `profile.Default()`. An invalid explicit path exits code 2; an invalid auto-discovered file logs a warning and falls back to the default. CLI validation uses strict loading without invalid-profile fallback; complete/profile/graph modes require a profile.
 
 ## Design invariants
 
@@ -141,8 +153,8 @@ The thirty-one invariants are the correctness contracts the implementation uphol
 | I-10 | `validate_doc` returns at least one error for a file with frontmatter but no `type` field. |
 | I-11 | `get_index` returns a tree whose leaves are indexed `.md` files and reserved files. |
 | I-12 | `get_log` returns entries from **all** `log.md` files in the index, merged in reverse-chronological order, each tagged with a `source` field (relative path to its `log.md`); ties are broken by source ascending, then document order. |
-| I-13 | `--validate` exits 0 on conformant, 1 on errors, 2 on infrastructure failure; does not start the MCP server. |
-| I-14 | Pre-commit hook invokes `okf-mcp --validate` and blocks the commit on exit 1. |
+| I-13 | `--validate` runs all required document/profile/graph checks; exits 0 only after complete success, 1 for violations, 2 when validation cannot complete; does not start the MCP server. Focused `--validate-docs`, `--validate-profile` and `--validate-graph` modes use the same status contract. |
+| I-14 | Pre-commit hook invokes complete `okf-mcp --validate` and blocks the commit on any nonzero exit. |
 | I-15 | `parser.DetectFrontmatter` is the single source of truth for frontmatter detection — used by both `Parse` and the validator. |
 | I-16 | `ValidateReserved` applies only E3; `ValidateDoc` applies only E0/E1/E2/W1–W4/N1. |
 | I-17 | Every document response (`list_docs`, `get_doc`, `get_index` leaf) includes a `bundle` field: the relative path to the nearest ancestor directory containing `index.md`, or the file's immediate parent directory if no ancestor has one. |
@@ -211,7 +223,7 @@ Two consecutive `Rebuild`s on the same corpus produce the same graph (I-21). The
 
 ### Profile loading
 
-Relationship classification is driven by an optional OKF relationship-profile YAML file. The `--profile <path>` flag loads a profile explicitly; if the flag is omitted, `okf-mcp` looks for `.okf-profile.yaml` in the scan root. If neither is found, `profile.Default()` is used and every edge is `"untyped"` (I-26).
+In MCP server mode, relationship classification is driven by an optional OKF relationship-profile YAML file. The `--profile <path>` flag loads a profile explicitly; if the flag is omitted, `okf-mcp` looks for `.okf-profile.yaml` in the scan root. If neither is found, `profile.Default()` is used and every edge is `"untyped"` (I-26).
 
 Profile resolution order:
 
@@ -219,7 +231,7 @@ Profile resolution order:
 2. Auto-discovered `.okf-profile.yaml` in the scan root.
 3. Built-in default (empty) profile.
 
-An invalid explicit `--profile` path causes the server to exit with code 2 (consistent with I-13). An invalid auto-discovered file logs a warning to stderr and falls back to the default profile so the server can still start. Profile loading is always logged to stderr for visibility.
+An invalid explicit `--profile` path causes the server to exit with code 2. An invalid auto-discovered file logs a warning to stderr and falls back to the default profile so the server can still start. Profile loading is always logged to stderr for visibility.
 
 ## `WithInstructions` auto-registration
 
@@ -240,8 +252,8 @@ The scanner skips hidden directories by default (I-5, I-18). A repository that p
 ```
 okf-mcp                              # serve — hidden bundles invisible
 okf-mcp --enable-hidden              # serve — hidden bundles included
-okf-mcp --validate --enable-hidden   # validate — hidden bundles included
-okf-mcp --validate                   # validate — hidden bundles invisible
+okf-mcp --validate --enable-hidden   # complete gate; profile required; hidden bundles included
+okf-mcp --validate-docs              # document-only checks; hidden bundles invisible
 ```
 
 The VCS always-skip list (`.git`, `.hg`, `.svn`) is **not** affected by the flag (I-19). Even with `--enable-hidden`, no `.git/` content is ever indexed. This is a structural safety guard, not a policy knob.

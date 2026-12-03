@@ -2,11 +2,11 @@
 
 ## 1. Overview
 
-**plattform-okf-mcp** is a standalone Go MCP server that scans an OKF-conformant repository for markdown files, builds an in-memory index from YAML frontmatter, and exposes thirteen tools — six core tools (`list_tags`, `list_docs`, `get_doc`, `validate_doc`, `get_index`, `get_log`) and seven graph tools (`graph_concept`, `graph_relationships`, `graph_trace`, `graph_search`, `graph_integrity`, `graph_coverage`, `graph_context`) — so agents can query documentation and navigate relationships between documents without traversing files directly. It also provides `--validate` and `--profile` CLI flags and a pre-commit hook for validating doc conformance.
+**plattform-okf-mcp** is a standalone Go MCP server that scans an OKF-conformant repository for markdown files, builds an in-memory index from YAML frontmatter, and exposes thirteen tools — six core tools (`list_tags`, `list_docs`, `get_doc`, `validate_doc`, `get_index`, `get_log`) and seven graph tools (`graph_concept`, `graph_relationships`, `graph_trace`, `graph_search`, `graph_integrity`, `graph_coverage`, `graph_context`) — so agents can query documentation and navigate relationships between documents without traversing files directly. It also provides complete `--validate` CLI checks, focused `--validate-docs`, `--validate-profile` and `--validate-graph` modes, profile selection and a pre-commit hook invoking complete validation.
 
-Single binary — optional repository relationship profile, no database, no HTTP, no CGO. The process's current working directory is the scan root: wherever you launch the binary, that directory tree is what gets indexed. Profile setup and schema are documented in `docs/okf-profile.md` and `docs/okf-profile-format.md`.
+Single binary — repository relationship profile optional for the MCP server and required for complete/profile/graph CLI validation; no database, no HTTP, no CGO. The process's current working directory is the scan root: wherever you launch the binary, that directory tree is what gets indexed. Profile setup and schema are documented in `docs/okf-profile.md` and `docs/okf-profile-format.md`. CLI `--path` selects an intended documentation directory inside cwd while retaining cwd-relative links; see `docs/ci-validation.md` for scope, migration and exit semantics.
 
-Entry point: `cmd/okf-mcp/main.go` — wires the thirteen MCP tool handlers as package-level functions and starts a stdio MCP server via `server.ServeStdio`.
+Entry point: `cmd/okf-mcp/main.go` — selects a CLI validation mode or wires the thirteen MCP tool handlers and starts a stdio MCP server via `server.ServeStdio`. `cmd/okf-mcp/validation.go` formats validation reports and handles deadlines.
 
 ---
 
@@ -22,7 +22,8 @@ Entry point: `cmd/okf-mcp/main.go` — wires the thirteen MCP tool handlers as p
 | `internal/logparser` | `Parse(body)` — parses log.md body into structured `LogEntry` slices (date, action, target, detail)                                     |
 | `internal/graph`   | `Build()` — builds the directed graph projection from parsed docs and a profile; concept/relationship/trace/search/integrity/coverage/context queries |
 | `internal/linkextract` | `Extract(body, docDir, corpusRoot)` — parses Markdown AST with goldmark, extracts links, resolves targets, enforces corpus-root containment (I-30) |
-| `internal/profile` | `Load(path)`/`Default()` — loads OKF relationship-profile YAML; validates heading-alias uniqueness (I-31) and provides relationship classification |
+| `internal/profile` | `Load(path)`/`Default()` for MCP; `LoadStrict(path)`/`ParseStrict(data)` for blocking CLI schema, vocabulary and rule-reference checks; shared relationship classification |
+| `internal/checker` | `Run(ctx, opts)` — inventories and captures the selected corpus, runs all or focused checks with shared internals, detects changing inputs, returns versioned reports and exit statuses |
 
 Tool handlers (`listTagsHandler`, `listDocsHandler`, `getDocHandler`, `validateDocHandler`, `getIndexHandler`, `getLogHandler`, `graphConceptHandler`, `graphRelationshipsHandler`, `graphTraceHandler`, `graphSearchHandler`, `graphIntegrityHandler`, `graphCoverageHandler`, `graphContextHandler`) live in `cmd/okf-mcp/main.go`. Tool definitions (`listTagsTool`, `listDocsTool`, `getDocTool`, `validateDocTool`, `getIndexTool`, `getLogTool`, `graphConceptTool`, `graphRelationshipsTool`, `graphTraceTool`, `graphSearchTool`, `graphIntegrityTool`, `graphCoverageTool`, `graphContextTool`) are package-level variables — tests in `cmd/okf-mcp/` share them directly for schema parity.
 
@@ -44,8 +45,8 @@ Every change must preserve these. When a change would break one, stop and escala
 - **I-10**: `validate_doc` returns at least one error for a file with frontmatter but no `type` field
 - **I-11**: `get_index` returns a tree whose leaves are indexed `.md` files and reserved files
 - **I-12**: `get_log` returns entries from all `log.md` files in the index, merged in reverse-chronological order, each tagged with `source` (relative path to its log.md); ties broken by source ascending, then document order
-- **I-13**: `--validate` exits 0 on conformant, 1 on errors, 2 on infra failure; does not start MCP server
-- **I-14**: Pre-commit hook invokes `okf-mcp --validate` and blocks commit on exit 1
+- **I-13**: `--validate` runs all required document/profile/graph checks; exits 0 only after complete success, 1 for violations, 2 when validation cannot complete; does not start MCP server. Focused `--validate-docs`, `--validate-profile` and `--validate-graph` modes use the same status contract.
+- **I-14**: Pre-commit hook invokes complete `okf-mcp --validate` and blocks commit on any nonzero exit
 - **I-15**: `parser.DetectFrontmatter` is the single source of truth for frontmatter detection
 - **I-16**: `ValidateReserved` applies only E3; `ValidateDoc` applies only E0/E1/E2/W1–W4/N1
 - **I-17**: Every document response (`list_docs`, `get_doc`, `get_index` leaf) includes a `bundle` field: the relative path to the nearest ancestor directory containing `index.md`, or the file's immediate parent directory if no ancestor has one
@@ -90,6 +91,7 @@ github.com/nrkno/plattform-okf-mcp/internal/logparser
 github.com/nrkno/plattform-okf-mcp/internal/graph
 github.com/nrkno/plattform-okf-mcp/internal/linkextract
 github.com/nrkno/plattform-okf-mcp/internal/profile
+github.com/nrkno/plattform-okf-mcp/internal/checker
 ```
 
 Do **not** reach for gopls to read file content, check test output, or run builds — use `Read` and `Bash` for those.
@@ -169,5 +171,6 @@ These docs are served by the `okf-mcp` server itself when running in this repo �
 | `docs/tools.md`         | `list_tags`, `list_docs`, `get_doc`, `validate_doc`, `get_index`, `get_log`, `graph_concept`, `graph_relationships`, `graph_trace`, `graph_search`, `graph_integrity`, `graph_coverage`, `graph_context` — params, response shapes, errors |
 | `docs/configuration.md` | MCP client setup, permission strings for all thirteen tools, `--profile` flag, opencode/Claude examples |
 | `docs/okf-standard.md`  | OKF frontmatter schema, type vocabulary, conventions                  |
-| `docs/deployment.md`    | Build, install, release binaries, `--validate` CLI, pre-commit hook   |
+| `docs/deployment.md`    | Build, install, release binaries, validation CLI modes, pre-commit hook   |
+| `docs/ci-validation.md` | Complete and focused validation modes, strict profile rules, scope, reports, exit codes, migration and CI examples |
 | `docs/log.md`           | Chronological record of changes to docs/ files                        |

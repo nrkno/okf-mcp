@@ -1116,7 +1116,7 @@ func TestGetLog_MultiSource(t *testing.T) {
 	}
 	want := []expected{
 		{"2026-07-23", ".opencode/architecture/log.md"}, // tiebreak: hidden first
-		{"2026-07-23", "docs/log.md"},                  // tiebreak: same date, visible
+		{"2026-07-23", "docs/log.md"},                   // tiebreak: same date, visible
 		{"2026-07-22", ".opencode/architecture/log.md"},
 		{"2026-07-20", "docs/log.md"},
 	}
@@ -1281,10 +1281,10 @@ func TestGetLog_NoLogMd(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// CLI --validate tests
+// CLI --validate-docs tests
 // ---------------------------------------------------------------------------
 
-func TestCLI_Validate_NoErrors(t *testing.T) {
+func TestCLI_ValidateDocs_NoErrors(t *testing.T) {
 	dir := t.TempDir()
 	// Write a valid OKF doc.
 	if err := os.WriteFile(filepath.Join(dir, "guide.md"),
@@ -1293,13 +1293,13 @@ func TestCLI_Validate_NoErrors(t *testing.T) {
 	}
 
 	bin := buildBinary(t)
-	exit := runBinary(t, bin, dir, "--validate")
+	exit := runBinary(t, bin, dir, "--validate-docs")
 	if exit != 0 {
 		t.Errorf("exit code: got %d, want 0", exit)
 	}
 }
 
-func TestCLI_Validate_WithErrors(t *testing.T) {
+func TestCLI_ValidateDocs_WithErrors(t *testing.T) {
 	dir := t.TempDir()
 	// Write an index.md WITH frontmatter → E3 (index.md must not have frontmatter).
 	if err := os.WriteFile(filepath.Join(dir, "index.md"),
@@ -1308,13 +1308,13 @@ func TestCLI_Validate_WithErrors(t *testing.T) {
 	}
 
 	bin := buildBinary(t)
-	exit := runBinary(t, bin, dir, "--validate")
+	exit := runBinary(t, bin, dir, "--validate-docs")
 	if exit != 1 {
 		t.Errorf("exit code: got %d, want 1", exit)
 	}
 }
 
-func TestCLI_Validate_WithPath(t *testing.T) {
+func TestCLI_ValidateDocs_WithPath(t *testing.T) {
 	dir := t.TempDir()
 	docsDir := filepath.Join(dir, "docs")
 	if err := os.MkdirAll(docsDir, 0o755); err != nil {
@@ -1326,17 +1326,17 @@ func TestCLI_Validate_WithPath(t *testing.T) {
 	}
 
 	bin := buildBinary(t)
-	exit := runBinary(t, bin, dir, "--validate", "--path", "docs")
+	exit := runBinary(t, bin, dir, "--validate-docs", "--path", "docs")
 	if exit != 0 {
 		t.Errorf("exit code: got %d, want 0", exit)
 	}
 }
 
-// TestCLI_Validate_HiddenBundle exercises the --enable-hidden flag through
-// the --validate path. With the flag set, the hidden .opencode/architecture/
+// TestCLI_ValidateDocs_HiddenBundle exercises the --enable-hidden flag through
+// the --validate-docs path. With the flag set, the hidden .opencode/architecture/
 // bundle is indexed and its conformant docs pass validation. Without the flag
 // the hidden dir is skipped, so the validator sees zero files.
-func TestCLI_Validate_HiddenBundle(t *testing.T) {
+func TestCLI_ValidateDocs_HiddenBundle(t *testing.T) {
 	dir := t.TempDir()
 	hiddenDir := filepath.Join(dir, ".opencode", "architecture")
 	if err := os.MkdirAll(hiddenDir, 0o755); err != nil {
@@ -1355,17 +1355,17 @@ func TestCLI_Validate_HiddenBundle(t *testing.T) {
 	bin := buildBinary(t)
 
 	// With --enable-hidden: hidden bundle is validated; no errors expected.
-	exit := runBinary(t, bin, dir, "--validate", "--enable-hidden", "--path", dir)
+	exit := runBinary(t, bin, dir, "--validate-docs", "--enable-hidden", "--path", dir)
 	if exit != 0 {
 		t.Errorf("with --enable-hidden: exit code: got %d, want 0", exit)
 	}
 
 	// Without --enable-hidden: hidden dir is skipped, so the index is empty
 	// at this path. Validate at the parent (which has no .md files either),
-	// so 0 files are validated and exit 0 (no errors).
-	exit = runBinary(t, bin, dir, "--validate", "--path", dir)
-	if exit != 0 {
-		t.Errorf("without --enable-hidden: exit code: got %d, want 0", exit)
+	// so the explicit empty-scope check fails.
+	exit = runBinary(t, bin, dir, "--validate-docs", "--path", dir)
+	if exit != 1 {
+		t.Errorf("without --enable-hidden: exit code: got %d, want 1", exit)
 	}
 }
 
