@@ -1,9 +1,9 @@
 ---
 type: Configuration
 title: Configuration
-description: How to register okf-mcp in MCP hosts and configure repository profiles, CLI flags, working directories, and graph validation.
+description: How to register okf-mcp in MCP hosts and configure repository profiles, CLI flags, working directories, graph validation and graph rendering.
 tags: [configuration, mcp, opencode, claude, permissions, client-setup, multi-bundle, hidden, okf-profile]
-timestamp: 2026-12-03T13:22:05Z
+timestamp: 2026-12-03T14:32:19Z
 ---
 
 # Configuration
@@ -24,15 +24,17 @@ Flags:
   -validate-docs    Validate document conformance, then exit
   -validate-profile Validate profile schema and rule references, then exit
   -validate-graph   Validate graph prerequisites and relationships, then exit
-  -path string      Path to validate (relative to cwd) (default ".")
+  -render           Export the documentation graph, then exit
+  -render-format string Graph output: mermaid, text, dot or json (default "mermaid")
+  -path string      Validation or rendering directory within cwd (default ".")
   -enable-hidden    Traverse hidden directories (except .git, .hg, .svn)
   -profile string   Path to an OKF relationship profile YAML file
-  -require-profile  Fail if no profile is available for validation
+  -require-profile  Require a profile for validation or rendering
   -format string    Validation output: text or json (default "text")
-  -timeout duration Validation deadline (default 30s)
+  -timeout duration Validation or rendering deadline (default 30s)
 ```
 
-Choose exactly one validation mode. With none selected, the binary starts the MCP server. CLI runs and `validate_doc` calls read the current selected profile. Restart the MCP server after profile edits before using the other graph tools, whose projection retains the startup-loaded profile.
+Choose one validation mode or `--render`. With none selected, the binary starts the MCP server. CLI runs and `validate_doc` calls read the current selected profile. Restart the MCP server after profile edits before using the other graph tools, whose projection retains the startup-loaded profile.
 
 ### Validation modes
 
@@ -53,7 +55,7 @@ Complete and graph-only validation run profile-independent checks when no profil
 
 An absent automatically discovered profile is permitted in complete, document-only and graph-only modes, with unavailable checks listed in `checks_skipped`. Profile-only mode, `--require-profile` or an explicit `--profile` path requires a profile. Any existing malformed or inaccessible profile fails. Document-only checks can validate frontmatter and reserved files without a closed type vocabulary.
 
-All modes share these exit codes:
+All validation modes share these exit codes:
 
 - `0` — all applicable and required checks completed without blocking findings.
 - `1` — document, profile or graph violations.
@@ -63,6 +65,19 @@ All modes share these exit codes:
 
 **Migration:** `--validate` previously checked only indexed-document conformance. It now requests all applicable checks and explicitly discloses checks skipped for an absent optional profile. Use `--validate-docs` for document-only work and `--require-profile` for mandatory profile enforcement. All selected documents are inventoried and document warnings are blocking. The included pre-commit hook calls `--validate`.
 
+### Rendering mode
+
+`--render` exports the selected graph. `--render-format` accepts `mermaid` (default), `text`, `dot` or `json`. The artifact goes to stdout and diagnostics to stderr. `--path`, `--profile`, `--require-profile`, `--enable-hidden` and `--timeout` apply to rendering as well as validation.
+
+```bash
+okf-mcp --render --path docs > okf-graph.mmd
+okf-mcp --render --path docs --render-format json > okf-graph.json
+```
+
+Rendering exits `0` after a successful export and `2` for invalid usage or inability to produce the artifact. It does not use validation exit `1`: dangling references, unknown concept types and profile invariant violations remain exportable. Empty graphs also succeed. Ordinary Markdown omitted by the parser gate is listed explicitly. Malformed frontmatter YAML in non-reserved files, an invalid profile, input/read failures and observed changes fail rendering. See [Documentation Graph Rendering](/docs/graph-rendering.md) for the full format and scope contract.
+
+Do not combine `--render` with a validation mode. `--render-format` requires `--render`; `--format` requires a validation mode. Select validation separately when the result must enforce documentation policy.
+
 ### CI integration inputs
 
 The reusable GitHub action and GitLab remote template use `mode: all` and `require-profile: 'true'` by default. Their focused modes are `documents`, `profile` and `graph`. Both accept `working-directory`, `path`, `profile`, `require-profile`, `enable-hidden` and `timeout`, and always request JSON output. Set `require-profile: 'false'` and leave `profile` empty to permit intentional profile-free CI. Paths resolve from the selected validation root, with the caller workspace as the outer containment boundary.
@@ -71,7 +86,7 @@ Pin the GitHub action's `uses` reference to a reviewed full commit. For GitLab, 
 
 ### `--path string`
 
-Path of the directory to validate, relative to cwd by default. Defaults to `.` (the cwd). Applies to modes that scan documents; profile-only validation does not need a corpus scan.
+Path of the directory to validate or render, relative to cwd by default. Defaults to `.` (the cwd). Applies to rendering and validation modes that scan documents; profile-only validation does not need a corpus scan.
 
 ```bash
 okf-mcp --validate --path docs
@@ -83,7 +98,7 @@ The selected directory must remain within cwd. Paths in findings and root-relati
 
 ### `--enable-hidden`
 
-The scanner skips hidden directories by default — any directory whose name starts with `.` (e.g. `.git`, `.opencode`) is invisible to the index. The `--enable-hidden` flag opts in to traversing those directories (I-5, I-18). The flag composes with the MCP server and all validation modes that scan documents:
+The scanner skips hidden directories by default — any directory whose name starts with `.` (e.g. `.git`, `.opencode`) is invisible to the index. The `--enable-hidden` flag opts in to traversing those directories (I-5, I-18). The flag composes with the MCP server, rendering and all validation modes that scan documents:
 
 ```bash
 # Serve a multi-bundle repo where the second bundle lives in .opencode/architecture/
@@ -114,7 +129,9 @@ CLI validation and MCP `validate_doc` use strict loading. A profile is required 
 
 MCP `validate_doc` defaults to `type: all`. Use `type: doc` for document-only work (`docs` remains an alias), or select `profile` or `graph`. `file_path` and `known_types` require explicit doc/docs selection. In all/graph results, an absent optional profile adds the nonblocking `PROFILE_MISSING` warning pointing to `type: doc`; explicit doc/docs selection omits that warning. Skipped checks remain visible, and requiring a profile still makes its absence fail. CLI output continues to disclose missing optional rules through `checks_skipped` without this MCP warning.
 
-The MCP server logs profile loading to stderr. CLI validation includes profile selection in its report.
+Rendering also parses selected profiles strictly, with no fallback after an invalid discovered profile. It allows an absent optional profile with a stderr notice; explicit missing profiles and `--require-profile` fail. Profile loading supplies relationship classification, while vocabulary and invariant enforcement remain validation concerns.
+
+The MCP server logs profile loading to stderr. CLI validation includes profile selection in its report; graph exports include profile selection metadata.
 
 ```bash
 # Explicit profile

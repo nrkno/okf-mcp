@@ -3,12 +3,16 @@ type: Log
 title: Documentation Change Log
 description: Chronological record of changes to the docs/ bundle for plattform-okf-mcp.
 tags: [changelog, log, okf, multi-bundle]
-timestamp: 2026-12-03T14:01:46Z
+timestamp: 2026-12-03T14:32:19Z
 ---
 
 # Directory Update Log
 
 ## 2026-12-03
+
+**Creation**: [Documentation Graph Rendering](/docs/graph-rendering.md) — Export the captured documentation graph as Mermaid, plain text, Graphviz DOT or versioned JSON. Document authored-edge semantics, non-concept omissions, strict profile selection, safe output, deterministic ordering, failure behavior and the separation from validation.
+
+**Update**: [Configuration](/docs/configuration.md), [Architecture](/docs/architecture.md), [Documentation Index](/docs/index.md), `README.md`, `AGENTS.md` — Add rendering flags, shared capture and renderer responsibilities, usage examples, and quoted parser warning paths without changing validation or the thirteen MCP tools.
 
 **Update**: [CI Documentation Validation](/docs/ci-validation.md), [Configuring an OKF Profile](/docs/okf-profile.md), [OKF Profile Format](/docs/okf-profile-format.md), [MCP Tools Reference](/docs/tools.md), [Architecture](/docs/architecture.md), `AGENTS.md`, `skills/okf-authoring/references/profile-format.md` — Distinguish indexed concept relationships from ordinary resource navigation; document file-fragment resolution, missing-target failures, captured resource observations and unchanged-input limits. Bound active validation workers while preserving cooperative timeout semantics. Explain authoritative GitLab inputs and the real repository documentation CI gate.
 
