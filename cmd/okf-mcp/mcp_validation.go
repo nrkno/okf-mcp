@@ -21,7 +21,7 @@ var validationProfilePath string
 // Retain the existing tool name. Every validation type uses the same engine
 // and failure policy as its CLI equivalent; omitted type runs all checks.
 var validateDocTool = mcp.NewTool("validate_doc",
-	mcp.WithDescription("Validate OKF documents, profile or graph. Returns status and structured findings; isError is true for violations or incomplete validation. Defaults to all. Without a profile, all runs every applicable check and warns about skipped profile checks. Use type doc for intentional document-only validation."),
+	mcp.WithDescription("Validate OKF documents, profile or graph. Returns status and structured findings; isError is true for violations or incomplete validation. Defaults to all. All/graph validation blocks dangling references and, with a loaded profile, warns about untyped concept links without blocking. Link findings include source body lines. Without a profile, all runs every applicable check and warns about skipped profile checks. Use type doc for intentional document-only validation."),
 	mcp.WithReadOnlyHintAnnotation(true),
 	mcp.WithString("type", mcp.Enum("all", "doc", "docs", "profile", "graph"), mcp.DefaultString("all"),
 		mcp.Description("Validation type: all (default), doc, profile, or graph. docs is an alias for doc. Use doc for intentional document-only validation when no profile is present.")),

@@ -3,7 +3,7 @@ type: Playbook
 title: CI Documentation Validation
 description: Run profile-driven document and relationship checks locally and in CI, interpret failure exit codes, and adopt the gate without changing existing pipeline behavior.
 tags: [ci, validation, profile, graph, relationships, gitlab, github]
-timestamp: 2026-12-03T15:46:00Z
+timestamp: 2026-12-04T00:00:00+01:00
 ---
 
 # CI documentation validation
@@ -17,7 +17,7 @@ Use `--validate` to run every applicable structural check. If a profile is prese
 | `--validate` | Complete file inventory, document conformance and graph checks; strict profile validation and profile rules when available |
 | `--validate-docs` | Every selected document and reserved file; canonical types when a profile is available |
 | `--validate-profile` | Strict profile schema, identifiers and rule references; no corpus scan |
-| `--validate-graph` | Indexability, dangling references and orphan advisories; declared types, endpoints and invariants when a profile is available |
+| `--validate-graph` | Indexability, dangling references and orphan advisories; declared types, endpoints, invariants and untyped-reference advisories when a profile is available |
 
 The four modes are mutually exclusive. Graph-only validation does not require a title, description or tags; use complete or document-only validation to check those fields.
 
@@ -55,18 +55,20 @@ Paths in findings and root-relative Markdown links remain relative to the workin
 
 | Link | Graph and validation behavior |
 |---|---|
-| Target is an indexed concept | Creates a typed relationship when the heading matches the profile, otherwise an `untyped` edge |
+| Target is an indexed concept | Creates a typed relationship when the heading matches the profile, otherwise an `untyped` edge; a loaded profile makes an untyped edge a nonblocking warning |
 | Declared relationship heading, target is not indexed | Dangling and blocking, even if a resource, reserved file or out-of-scope document exists at that path |
 | Other heading, target is an existing local regular file or directory | Ordinary navigation; no graph node/edge and no contribution to cardinality |
 | Other heading, local target is missing | Dangling and blocking |
 
 This permits ordinary links to files such as `../action.yml`, `../templates/validate-docs.yml`, reserved `index.md`/`log.md`, directories and guidance outside the selected corpus but inside the repository root. Choose a scope containing all concept endpoints needed by declared relationships. A malformed Markdown file inside the selection still fails document validation; existing-file navigation cannot hide it from the inventory.
 
+With a loaded profile, complete and graph validation report `untyped_references` for each authored concept link whose nearest heading is unmapped or which has no heading. The check also applies to a profile that declares only concept types. Derived inverse relationships and ordinary resource navigation do not produce additional warnings. Inspect the reported source, target, heading and body line: correct a mistaken link or heading, or extend the profile mapping when the link expresses an accepted semantic relationship. Ordinary reading links may remain untyped; do not invent relationship semantics just to silence the warning.
+
 File links such as `anchor.md#acceptance` resolve to `anchor.md`; queries and fragments are removed before path lookup, and URL-encoded path characters are decoded. This checks the file, not whether the section identifier exists. External URLs, fragment-only links and paths escaping the root remain outside graph checks. Filenames beginning with `..`, such as `..example.md`, are ordinary filenames, not parent traversal. Resource lookups remain inside the root, reject symlink components and special files, and recheck captured existence/metadata before success. Resource contents are not parsed or claimed as validated documents.
 
 `--profile` selects an explicit file; otherwise validation looks for `.okf-profile.yaml` in the working directory. Only an absent automatically discovered profile is optional. A missing explicit path, an unreadable file or an existing malformed profile still fails. `--validate-profile` and any invocation with `--require-profile` require a valid profile.
 
-With no optional profile, complete validation checks concept frontmatter delimiters and YAML, a nonempty `type`, title, description and tags, the reserved `index.md`/`log.md` format, the selected-file inventory and dangling graph links. It reports orphan advisories. It cannot validate a closed type vocabulary, typed endpoints or cardinality rules; `profile_loaded: false`, `type_vocabulary_checked: false` and `checks_skipped` disclose that boundary. Document-only mode runs the same format checks without graph analysis. A profile that appears during validation is a changing input and fails the run.
+With no optional profile, complete validation checks concept frontmatter delimiters and YAML, a nonempty `type`, title, description and tags, the reserved `index.md`/`log.md` format, the selected-file inventory and dangling graph links. It reports orphan advisories. It cannot validate a closed type vocabulary, typed endpoints or cardinality rules, and does not warn about untyped concept links without a profile vocabulary; `profile_loaded: false`, `type_vocabulary_checked: false` and `checks_skipped` disclose that boundary. Document-only mode runs the same format checks without graph analysis. A profile that appears during validation is a changing input and fails the run.
 
 `index.md` must have no frontmatter; `log.md` must have valid frontmatter with `type: Log`. Log cross-link presence and reverse chronological date order are reported as informational notifications (`N2` and `N3`). These checks do not establish that an index lists every intended document or that a log describes every change; those remain authoring/review obligations.
 
@@ -78,11 +80,12 @@ The complete `--validate` gate performs these checks, including profile-dependen
 | Complete selected-file inventory | Invalid or omitted concept documents, no selected Markdown files, no concept documents for profile-backed all/graph checks, or a mismatch between intended concepts and the graph inputs |
 | Document conformance | Error or warning findings, including missing metadata and types absent from the profile's canonical `concept_types` |
 | Dangling references | Every dangling-reference finding produced by the shared graph analysis |
+| Untyped concept references | None; with a loaded profile, each authored untyped concept link produces a nonblocking warning |
 | Relationship endpoints | Every source-type or target-type restriction violation |
 | Cardinality invariants | Every violated minimum or maximum, regardless of the invariant's severity label |
 | Input consistency | Unreadable inputs, changed inputs during the run, or inability to complete within the deadline |
 
-Document notifications are informational. Orphan and superseded-dependency findings are reported as nonblocking advisories. The report's `blocking` field determines whether a finding fails the gate; severity alone does not. Endpoint restrictions and cardinality are checked separately: an edge with an invalid endpoint may still count toward a minimum, but its endpoint finding still fails the gate.
+Document notifications are informational. Untyped-reference, orphan and superseded-dependency findings are reported as nonblocking advisories. Dangling findings have warning severity but are blocking, with or without a profile; untyped-reference warnings are nonblocking. The report's `blocking` field determines whether a finding fails the gate; severity alone does not. Endpoint restrictions and cardinality are checked separately: an edge with an invalid endpoint may still count toward a minimum, but its endpoint finding still fails the gate.
 
 ## Profile evolution
 
@@ -103,6 +106,8 @@ The default text report goes to stderr. For a machine-readable report, use:
 ```
 
 JSON output uses `schema_version: 1` and goes to stdout. The `mode` is `all`, `documents`, `profile` or `graph`; `profile_required`, `profile_loaded` and `type_vocabulary_checked` state which profile guarantees apply. `checks_completed` lists executed checks; `checks_skipped` contains `{check, reason}` entries for unavailable optional checks. `complete: true` means all applicable and required checks ran, so inspect skipped checks before claiming profile-backed enforcement. Keep the report outside the selected corpus. The `input_sha256` identifies the captured profile, selected file paths/content, and the paths/existence/kinds of ordinary resources consulted by graph resolution. It does not hash resource contents. A report describes the selected files and rules, findings and whether validation completed; its presence alone is not success. Always preserve the process exit status.
+
+Link findings identify `file`, `target`, `heading` and, when available, `body_line`. This optional field counts lines from 1 in the Markdown body after the closing frontmatter delimiter, including blank lines; it is separate from the existing document-validation `line` field. Text reports label it as `body line N`. Complete/graph reports record `untyped_references` in `checks_completed` when a profile is loaded and in `checks_skipped` when the optional profile is absent. Document-only and profile-only modes do not select this graph check. A run with only untyped-reference warnings can therefore return exit `0` with a nonzero warning count.
 
 MCP `validate_doc` defaults to the same all-applicable selection. Use `type: doc` for document-only checks (`docs` remains an alias), including calls with `file_path` or `known_types`. All/graph MCP results add a nonblocking `PROFILE_MISSING` warning when an optional profile is absent, pointing to `type: doc` for intentional document-only work. The warning alone permits a passing result; `isError` reflects blocking findings or inability to complete. CLI/CI reports retain `checks_skipped` without this MCP-specific warning. CI mode strings remain `all`, `documents`, `profile` and `graph`.
 

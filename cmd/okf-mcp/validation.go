@@ -109,7 +109,11 @@ func writeValidationReport(report checker.Report, format string, stdout, stderr 
 		if f.Blocking {
 			policy = "blocking"
 		}
-		fmt.Fprintf(&out, "%s: [%s] %s (%s): %s", f.File, f.Code, f.Severity, policy, f.Message)
+		fmt.Fprint(&out, f.File)
+		if f.BodyLine > 0 {
+			fmt.Fprintf(&out, " (body line %d)", f.BodyLine)
+		}
+		fmt.Fprintf(&out, ": [%s] %s (%s): %s", f.Code, f.Severity, policy, f.Message)
 		if f.Target != "" {
 			fmt.Fprintf(&out, " (target %q, heading %q)", f.Target, f.Heading)
 		}

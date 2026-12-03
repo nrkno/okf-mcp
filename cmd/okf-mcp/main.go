@@ -138,9 +138,9 @@ var graphSearchTool = mcp.NewTool("graph_search",
 
 // graphIntegrityTool checks the structural integrity of the graph.
 var graphIntegrityTool = mcp.NewTool("graph_integrity",
-	mcp.WithDescription("Audit graph structure for dangling links, orphans, profile violations and superseded dependencies."),
+	mcp.WithDescription("Audit graph structure for dangling links, untyped concept references, orphans, profile violations and superseded dependencies. Untyped reference warnings require a loaded profile."),
 	mcp.WithArray("checks",
-		mcp.Description(`Optional subset of checks: "dangling", "orphans", "profile_violations", "superseded_deps". Defaults to all.`),
+		mcp.Description(`Optional subset of checks: "dangling", "untyped_references", "orphans", "profile_violations", "superseded_deps". Defaults to all.`),
 	),
 )
 
@@ -704,7 +704,7 @@ func graphIntegrityHandler(_ context.Context, req mcp.CallToolRequest) (*mcp.Cal
 
 	// Default to all checks when none are requested.
 	allowed := map[string]bool{
-		"dangling": true, "orphans": true,
+		"dangling": true, "untyped_references": true, "orphans": true,
 		"profile_violations": true, "superseded_deps": true,
 	}
 	filtered := result.Findings
@@ -713,7 +713,7 @@ func graphIntegrityHandler(_ context.Context, req mcp.CallToolRequest) (*mcp.Cal
 		for _, c := range checks {
 			if !allowed[c] {
 				return mcp.NewToolResultError(
-					fmt.Sprintf("invalid check %q: must be one of dangling, orphans, profile_violations, superseded_deps", c),
+					fmt.Sprintf("invalid check %q: must be one of dangling, untyped_references, orphans, profile_violations, superseded_deps", c),
 				), nil
 			}
 			selected[c] = true
@@ -737,11 +737,15 @@ func graphIntegrityHandler(_ context.Context, req mcp.CallToolRequest) (*mcp.Cal
 			"heading":  f.Heading,
 			"message":  f.Message,
 		}
+		if f.BodyLine > 0 {
+			findings[i]["body_line"] = f.BodyLine
+		}
 	}
 
 	payload := map[string]any{
 		"summary": map[string]any{
 			"dangling_refs":      summary.DanglingRefs,
+			"untyped_refs":       summary.UntypedRefs,
 			"orphan_concepts":    summary.OrphanConcepts,
 			"profile_violations": summary.ProfileViolations,
 			"superseded_deps":    summary.SupersededDeps,
@@ -763,6 +767,8 @@ func matchesIntegrityCheck(f graph.IntegrityFinding, selected map[string]bool) b
 	switch f.Check {
 	case "dangling":
 		return selected["dangling"]
+	case "untyped_references":
+		return selected["untyped_references"]
 	case "orphans":
 		return selected["orphans"]
 	case "superseded_deps":
@@ -780,6 +786,8 @@ func summarizeIntegrityFindings(findings []graph.IntegrityFinding) graph.Integri
 		switch f.Check {
 		case "dangling":
 			s.DanglingRefs++
+		case "untyped_references":
+			s.UntypedRefs++
 		case "orphans":
 			s.OrphanConcepts++
 		case "profile_violations", "cardinality_violation":

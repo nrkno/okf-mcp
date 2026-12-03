@@ -24,6 +24,7 @@ type Profile struct {
 	aliasMap       map[string]string // normalized heading alias -> relationship name
 	relByName      map[string]*Relationship
 	conceptAliases map[string][]string // concept type name -> aliases
+	isDefault      bool                // true only for the domain-neutral fallback
 }
 
 // ConceptType is a document category used by a profile.
@@ -356,7 +357,14 @@ func Default() *Profile {
 		ConceptTypes:  []ConceptType{},
 		Relationships: []Relationship{},
 		Invariants:    []Invariant{},
+		isDefault:     true,
 	}
+}
+
+// IsDefault reports whether p is the domain-neutral fallback or nil. A loaded
+// profile remains defined even when it declares no relationships or invariants.
+func (p *Profile) IsDefault() bool {
+	return p == nil || p.isDefault
 }
 
 // ClassifyHeading maps a Markdown heading to a relationship name.
