@@ -3,7 +3,7 @@ type: Configuration
 title: Configuring an OKF Profile
 description: Create .okf-profile.yaml in your repository, configure okf-mcp in OpenCode, and verify typed Markdown relationships and graph constraints with complete examples.
 tags: [okf-profile, profile, configuration, yaml, relationships, invariants, opencode]
-timestamp: 2026-12-03T12:12:37Z
+timestamp: 2026-12-03T13:08:31Z
 ---
 
 # Configuring an OKF profile
@@ -66,7 +66,7 @@ invariants:
 
 Use exact, case-sensitive frontmatter types in allow-lists and selectors. Heading aliases are lowercased, trimmed, and whitespace-normalized; `Derived from` and ` DERIVED   FROM ` match alike. Relationship names are your vocabulary: hyphens and underscores are not interchangeable in queries. Concept aliases do not rewrite frontmatter or expand allow-lists.
 
-For a minimum of one with no maximum, use integer values `min: 1`, `max: -1`. An omitted maximum defaults to zero. Strict CLI loading rejects `max: null`; the tolerant MCP loader treats it as zero. Include the invariant's `relationship`; descriptions do not override fields. Use `source_type: "*"` explicitly for all types; omission does not mean all. An incoming invariant uses the original forward relationship name, not the inverse shown in incoming query results. See the format reference for validation errors and additional constraints.
+For a minimum of one with no maximum, use integer values `min: 1`, `max: -1`. An omitted maximum defaults to zero. Strict CLI and MCP validation rejects `max: null`; the tolerant navigation loader treats it as zero. Include the invariant's `relationship`; descriptions do not override fields. Use `source_type: "*"` explicitly for all types; omission does not mean all. An incoming invariant uses the original forward relationship name, not the inverse shown in incoming query results. See the format reference for validation errors and additional constraints.
 
 ## 3. Create linked documents
 
@@ -119,9 +119,9 @@ Connect the server (`opencode mcp list`, or `/mcps`) and inspect its profile-sel
 
 Removing the link should produce an `error` cardinality finding for the requirement. Changing the anchor's type should produce a target-type warning. Type violations do not remove edges; cardinality findings use the invariant's severity. The `profile_violations` filter includes both kinds of checks.
 
-`profile_loaded: false` can mean no profile, invalid-discovery fallback, or a loaded profile with neither relationships nor invariants. Check stderr and the actual executable/root before treating zero findings as success.
+For `graph_integrity`, `profile_loaded: false` can mean no profile, invalid-discovery fallback, or a loaded profile with neither relationships nor invariants. Check stderr and the actual executable/root before treating zero findings as success. The strict `validate_doc` report instead marks any successfully validated profile as loaded, including one that only declares concept types.
 
-**Document conformance and graph validation are distinct checks.** Through MCP, `validate_doc` checks frontmatter/reserved-file conformance and `graph_integrity` checks relationships and cardinality. Single-file `validate_doc` accepts `known_types` for custom types such as `anchor` and `requirement`; profile declarations do not configure that MCP argument.
+**Document conformance and graph validation are distinct checks.** Current MCP `validate_doc` selects them with `type: docs|profile|graph|all`; `docs` is the default. `all` combines them using the strict shared checker and sets `isError` for blocking findings or incomplete execution. A loaded profile supplies canonical types; optional `known_types` further restricts docs validation for one file or the corpus. `graph_integrity` remains a separate graph-inspection tool. Inspect the installed tool schema before using newer parameters.
 
 ## 5. Require the checks locally and in CI
 
@@ -133,8 +133,8 @@ With a binary supporting all four modes, run from the scan root:
 okf-mcp --validate --path docs --profile .okf-profile.yaml --enable-hidden
 ```
 
-`--validate` requires a strictly valid profile and checks every selected Markdown file, canonical document types, dangling references, endpoint restrictions and cardinality invariants. Document warnings and every required graph finding fail the command. It exits `0` only after complete success, `1` for violations and `2` when validation cannot complete. It never falls back to an empty profile. Use `--format json` for a versioned report including `mode`, `complete`, `checks_completed` and `type_vocabulary_checked`.
+`--validate` checks every applicable document and graph rule. The explicit profile in this example is required and supplies canonical types, endpoint restrictions and cardinality invariants. Without an explicit profile, a missing automatically discovered file permits document/inventory/dangling checks and discloses unavailable profile checks. Add `--require-profile` when absence must fail. Existing malformed profiles never trigger a successful fallback. Document warnings and required graph findings fail the command: exit `0` for complete applicable success, `1` for violations and `2` for inability to complete. JSON reports include profile state and executed/skipped checks.
 
-For a narrower task, `--validate-docs` checks document conformance, `--validate-profile` checks only the strict profile, and `--validate-graph` checks indexability/types and relationships without requiring titles, descriptions or tags. Document-only validation can operate without a discovered profile and explicitly reports its unchecked type vocabulary; an explicitly requested missing profile or an existing malformed profile still fails. The modes are mutually exclusive.
+For a narrower task, `--validate-docs` checks document/reserved-file conformance, `--validate-profile` requires and checks only the strict profile, and `--validate-graph` checks indexability and applicable relationships without requiring titles, descriptions or tags. Only an absent automatically discovered profile is optional in docs/all/graph modes; an explicit missing or existing malformed profile still fails. The modes are mutually exclusive.
 
-This CLI path uses current input snapshots and strict profile loading; the MCP server retains its startup-selection and reporting behavior described above. See [CI Documentation Validation](/docs/ci-validation.md) for corpus boundaries, migration, pipeline examples and the distinction between structural checks and semantic correctness.
+CLI runs and MCP `validate_doc` use current input snapshots and strict profile loading. The other MCP graph tools retain their startup-selected navigation profile; restart after edits before comparing their results. See [CI Documentation Validation](/docs/ci-validation.md) for corpus boundaries, migration, pipeline examples and the distinction between structural checks and semantic correctness.

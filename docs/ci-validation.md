@@ -3,21 +3,21 @@ type: Playbook
 title: CI Documentation Validation
 description: Run profile-driven document and relationship checks locally and in CI, interpret failure exit codes, and adopt the gate without changing existing pipeline behavior.
 tags: [ci, validation, profile, graph, relationships, gitlab, github]
-timestamp: 2026-12-03T12:12:37Z
+timestamp: 2026-12-03T13:08:31Z
 ---
 
 # CI documentation validation
 
-Use `--validate` when document conformance, the profile and its relationship constraints must all pass before a CI job succeeds. This is a native command in the same binary as the MCP server. It uses the shared parser, validator, profile and graph implementation; it does not launch an MCP subprocess or depend on an agent reading tool results.
+Use `--validate` to run every applicable structural check. If a profile is present, its vocabulary and relationship constraints are included. If automatic discovery finds no profile, document, reserved-file, inventory and profile-independent graph checks still run, with the unavailable checks explicitly reported. Add `--require-profile` when a missing profile must fail a repository gate. This native command uses the same parser, validator, profile and graph implementation as MCP validation.
 
 `--validate` performs the complete gate. For focused work, select one narrower mode:
 
 | Mode | Checks |
 |---|---|
-| `--validate` | Complete file inventory, document conformance, strict profile validation and graph checks |
+| `--validate` | Complete file inventory, document conformance and graph checks; strict profile validation and profile rules when available |
 | `--validate-docs` | Every selected document and reserved file; canonical types when a profile is available |
 | `--validate-profile` | Strict profile schema, identifiers and rule references; no corpus scan |
-| `--validate-graph` | Indexability and declared types needed for a trustworthy graph, then dangling references, endpoint restrictions and cardinality invariants |
+| `--validate-graph` | Indexability, dangling references and orphan advisories; declared types, endpoints and invariants when a profile is available |
 
 The four modes are mutually exclusive. Graph-only validation does not require a title, description or tags; use complete or document-only validation to check those fields.
 
@@ -26,7 +26,11 @@ The four modes are mutually exclusive. Graph-only validation does not require a 
 Run from the repository root:
 
 ```sh
-okf-mcp --validate --path docs --profile .okf-profile.yaml --enable-hidden
+# Run applicable checks, even before a profile has been authored.
+okf-mcp --validate --path docs --enable-hidden
+
+# Require profile-backed checks for an established repository gate.
+okf-mcp --validate --path docs --require-profile --enable-hidden
 ```
 
 For a repository-owned command, save the following as executable `scripts/validate-docs` and invoke it from that same root:
@@ -34,10 +38,10 @@ For a repository-owned command, save the following as executable `scripts/valida
 ```sh
 #!/bin/sh
 set -eu
-exec okf-mcp --validate --path docs --profile .okf-profile.yaml --enable-hidden "$@"
+exec okf-mcp --validate --path docs --require-profile --enable-hidden "$@"
 ```
 
-Developers and custom CI jobs can then run `./scripts/validate-docs`. The reusable GitHub action and GitLab template below invoke the same native checker through the shared `ci/run-validation.sh` adapter. Match their `path`, `profile`, mode and hidden-directory inputs to the local command. Select the repository's actual documentation directory; `docs` is an example, not a required name.
+Developers and custom CI jobs can then run `./scripts/validate-docs`. The reusable GitHub action and GitLab template below invoke the same native checker through the shared `ci/run-validation.sh` adapter. Both default to `require-profile: 'true'`; set it to `'false'` when a profile-free corpus is intentional. Match their `path`, `profile`, mode and hidden-directory inputs to the local command. Select the repository's actual documentation directory; `docs` is an example, not a required name.
 
 The binary must contain the complete validation interface. Check `okf-mcp --help` for all four modes when adopting it. Pin a reviewed release or full source commit containing this feature; older binaries used `--validate` for indexed-document checks alone and cannot provide this gate.
 
@@ -45,20 +49,22 @@ The binary must contain the complete validation interface. Check `okf-mcp --help
 
 `--path` selects a directory within the working-directory scan root. It defaults to `.`. Every file with the `.md` extension in that selection is inventoried before parsing. Missing or malformed frontmatter cannot hide a file by preventing it from entering the index. Reserved `index.md` and `log.md` files receive their reserved-file checks and are excluded from graph concepts.
 
-Hidden directories remain excluded by default. Pass `--enable-hidden`, as the command above does, to include hidden descendants. VCS internals `.git`, `.hg` and `.svn` are always excluded. The gate rejects symlinks and non-regular inputs in its selected corpus instead of silently following or omitting them. An empty concept corpus is a violation. Checks evaluate captured input bytes and compare the file inventory, metadata and content before and after evaluation. This detects observed changes during the run; it is not an atomic filesystem transaction and cannot protect changes after validation. Run CI against an immutable checked-out revision and avoid editing the corpus concurrently.
+Hidden directories remain excluded by default. Pass `--enable-hidden`, as the command above does, to include hidden descendants. VCS internals `.git`, `.hg` and `.svn` are always excluded. The gate rejects symlinks and non-regular inputs in its selected corpus instead of silently following or omitting them. A selection containing no Markdown files is a violation. A valid reserved-only bundle can pass docs validation and profile-free all/graph validation; all/graph with a loaded profile requires at least one concept document. Checks evaluate captured input bytes and compare the file inventory, metadata and content before and after evaluation. This detects observed changes during the run; it is not an atomic filesystem transaction and cannot protect changes after validation. Run CI against an immutable checked-out revision and avoid editing the corpus concurrently.
 
 Paths in findings and root-relative Markdown links remain relative to the working directory. For example, when running from the repository root with `--path docs`, `/docs/anchor.md` still resolves from that repository root. Only the selected corpus supplies graph concepts: links to documents outside the selection, or to reserved files, can be reported as dangling. Choose a scope containing all concept endpoints needed by the selected documents.
 
-Complete, profile-only and graph-only validation require a profile. `--profile` selects an explicit file; otherwise these modes require `.okf-profile.yaml` in the working directory. Missing, malformed or unsupported profiles never fall back to the empty profile.
+`--profile` selects an explicit file; otherwise validation looks for `.okf-profile.yaml` in the working directory. Only an absent automatically discovered profile is optional. A missing explicit path, an unreadable file or an existing malformed profile still fails. `--validate-profile` and any invocation with `--require-profile` require a valid profile.
 
-Document-only validation discovers the same profile and uses its canonical type vocabulary when present. If the automatically discovered profile is absent, document checks can complete, but the report explicitly sets `type_vocabulary_checked: false`. An explicitly requested missing profile, or any existing malformed profile, still fails. A successful document-only run with no profile therefore establishes format checks without a closed type-vocabulary check.
+With no optional profile, complete validation checks concept frontmatter delimiters and YAML, a nonempty `type`, title, description and tags, the reserved `index.md`/`log.md` format, the selected-file inventory and dangling graph links. It reports orphan advisories. It cannot validate a closed type vocabulary, typed endpoints or cardinality rules; `profile_loaded: false`, `type_vocabulary_checked: false` and `checks_skipped` disclose that boundary. Document-only mode runs the same format checks without graph analysis. A profile that appears during validation is a changing input and fails the run.
 
-The complete `--validate` gate performs these checks:
+`index.md` must have no frontmatter; `log.md` must have valid frontmatter with `type: Log`. Log cross-link presence and reverse chronological date order are reported as informational notifications (`N2` and `N3`). These checks do not establish that an index lists every intended document or that a log describes every change; those remain authoring/review obligations.
+
+The complete `--validate` gate performs these checks, including profile-dependent checks when a profile is available or required:
 
 | Check | Blocking result |
 |---|---|
 | Strict profile loading | Malformed or duplicate YAML, unsupported fields or version, duplicate canonical identifiers, invalid non-integer or out-of-range cardinality, or references to undeclared types or relationships |
-| Complete selected-file inventory | Invalid or omitted concept documents, an empty corpus, or a mismatch between intended concepts and the graph inputs |
+| Complete selected-file inventory | Invalid or omitted concept documents, no selected Markdown files, no concept documents for profile-backed all/graph checks, or a mismatch between intended concepts and the graph inputs |
 | Document conformance | Error or warning findings, including missing metadata and types absent from the profile's canonical `concept_types` |
 | Dangling references | Every dangling-reference finding produced by the shared graph analysis |
 | Relationship endpoints | Every source-type or target-type restriction violation |
@@ -85,11 +91,11 @@ The default text report goes to stderr. For a machine-readable report, use:
 ./scripts/validate-docs --format json > okf-validation.json
 ```
 
-JSON output uses `schema_version: 1` and goes to stdout. The `mode` is `all`, `documents`, `profile` or `graph`, and `type_vocabulary_checked` states whether document types were checked against the profile. Keep the report outside the selected corpus. The `input_sha256` identifies the captured profile and selected file paths/content used for the checks. A report describes the selected files and rules, findings and whether validation completed; its presence alone is not success. Always preserve the process exit status.
+JSON output uses `schema_version: 1` and goes to stdout. The `mode` is `all`, `documents`, `profile` or `graph`; `profile_required`, `profile_loaded` and `type_vocabulary_checked` state which profile guarantees apply. `checks_completed` lists executed checks; `checks_skipped` contains `{check, reason}` entries for unavailable optional checks. `complete: true` means all applicable and required checks ran, so inspect skipped checks before claiming profile-backed enforcement. Keep the report outside the selected corpus. The `input_sha256` identifies the captured profile and selected file paths/content used for the checks. A report describes the selected files and rules, findings and whether validation completed; its presence alone is not success. Always preserve the process exit status.
 
 | Exit code | Meaning |
 |---|---|
-| `0` | All required checks completed and no blocking findings exist |
+| `0` | All applicable and required checks completed and no blocking findings exist |
 | `1` | Document, profile or graph violations were found |
 | `2` | Validation could not complete: invalid arguments, I/O failure, deadline exceeded, changing inputs or another operational failure |
 
@@ -97,13 +103,13 @@ JSON output uses `schema_version: 1` and goes to stdout. The `mode` is `all`, `d
 
 ## Migrating an existing validation command
 
-`--validate` now means complete validation. It requires a valid profile and no longer silently limits checks to files that were successfully indexed. Document warnings and graph findings can make a previously successful invocation fail.
+`--validate` now means every applicable check and no longer silently limits checks to files that were successfully indexed. Document warnings and graph findings can make a previously successful invocation fail. Add `--require-profile` where repository policy requires profile enforcement even if the profile is accidentally removed.
 
 For a formatting-only workflow, change the invocation to `--validate-docs`. This is a narrower concern, not a reproduction of the old omissions: it validates all selected files and treats document warnings as blocking. Supply a profile when document types must be constrained, and inspect `type_vocabulary_checked` when a profile is optional.
 
-For a profile edit, run `--validate-profile`. For a relationship-only investigation, run `--validate-graph`; invalid or undeclared document types still fail because they make the graph unreliable. The full local/CI command should normally remain `--validate`.
+For a profile edit, run `--validate-profile`. For a relationship-only investigation, run `--validate-graph`; missing or malformed types fail, and undeclared types fail when a profile defines the vocabulary. The full local/CI command should normally remain `--validate`.
 
-The included pre-commit hook invokes `--validate`, so the stronger behavior also applies to it. Before enabling the hook, choose the intended documentation scope and supply a profile covering that scope. Repository guidance, source README files and native skill metadata are not automatically exempt from a selected Markdown corpus.
+The included pre-commit hook invokes `--validate`, so the applicable checks also apply to it. Before enabling the hook, choose the intended documentation scope and add `--require-profile` if profile enforcement is mandatory. Repository guidance, source README files and native skill metadata are not automatically exempt from a selected Markdown corpus.
 
 ## Reusable GitHub Action
 
@@ -186,10 +192,13 @@ Both integrations accept these string inputs:
 | `working-directory` | `.` | Validation root relative to the checked-out repository; root-relative document links resolve here |
 | `path` | `.` | Documentation directory inside that validation root |
 | `profile` | empty | Profile path relative to the validation root, or automatic `.okf-profile.yaml` discovery when empty |
+| `require-profile` | `'true'` | Fail when a profile is missing; `'false'` permits applicable checks when automatic discovery finds none |
 | `enable-hidden` | `'false'` | `'true'` includes hidden descendants while continuing to exclude VCS internals |
 | `timeout` | `30s` | Positive validation deadline; the job timeout separately bounds setup and build |
 
 The GitLab template also accepts `source-ref` (required full commit), `job-name` (default `okf-documentation`) and `stage` (default `test`). The GitHub action's `uses` revision selects its source instead of a separate `source-ref` input. All commit placeholders in these examples must be replaced before use; an older release without these files cannot supply the integrations.
+
+For profile-free CI, leave `profile` empty and set `require-profile: 'false'`. Keeping an explicit missing `profile` path is an error even when the requirement input is false. The default true preserves established CI enforcement when a profile is accidentally deleted. Both variants still validate any profile that is present; an invalid profile never causes a successful downgrade.
 
 For a monorepo, set `working-directory` to the subtree that owns its profile and root-relative links, then select a `path` within it. Working directories and explicitly supplied profiles must resolve inside the caller's workspace. The native checker further constrains the corpus to its validation root. The integrations pass input values through environment variables and quoted arguments, not interpolated shell source. GitLab's input-backed variables disable further variable expansion.
 
@@ -197,7 +206,7 @@ The shared adapter builds only the selected OKF-MCP source, with `GOTOOLCHAIN=lo
 
 On a custom runner, keep the Go executable, `GOCACHE`, `GOMODCACHE` and build temporary directory outside the caller workspace. The adapter uses `RUNNER_TEMP`, then `TMPDIR`, then `/tmp` as its temporary parent and rejects an in-workspace location. An optional `GITHUB_OUTPUT` file must also be outside the workspace. Caller Go workspace and build-flag settings are cleared for the build; only external Go caches and the numeric GitHub output persist.
 
-For a different CI provider, an installed pinned binary can run the local command unchanged. Alternatively, invoke `bash /path/to/pinned/okf-mcp/ci/run-validation.sh` with `OKF_SOURCE_DIR` set to that source checkout, `OKF_WORKSPACE` set to the caller checkout, and `OKF_MODE`, `OKF_WORKING_DIRECTORY`, `OKF_PATH`, `OKF_PROFILE`, `OKF_ENABLE_HIDDEN` and `OKF_TIMEOUT` corresponding to the inputs above. This entry point requires Linux, Bash, util-linux (`setsid`) and the Go toolchain declared in the pinned source. It preserves the same `0`/`1`/`2` result contract.
+For a different CI provider, an installed pinned binary can run the local command unchanged. Alternatively, invoke `bash /path/to/pinned/okf-mcp/ci/run-validation.sh` with `OKF_SOURCE_DIR` set to that source checkout, `OKF_WORKSPACE` set to the caller checkout, and `OKF_MODE`, `OKF_WORKING_DIRECTORY`, `OKF_PATH`, `OKF_PROFILE`, `OKF_REQUIRE_PROFILE`, `OKF_ENABLE_HIDDEN` and `OKF_TIMEOUT` corresponding to the inputs above. This entry point requires Linux, Bash, util-linux (`setsid`) and the Go toolchain declared in the pinned source. It preserves the same `0`/`1`/`2` result contract.
 
 ## Adoption evidence and limits
 

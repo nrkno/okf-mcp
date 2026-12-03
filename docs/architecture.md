@@ -3,7 +3,7 @@ type: Architecture
 title: Architecture
 description: Internal structure of okf-mcp — packages, design invariants, the weighted scoring model used by get_doc, the multi-bundle support (--enable-hidden, bundle field, multi-log aggregation), and the graph projection over OKF documents (--profile, relationship classification, link extraction).
 tags: [architecture, scanner, parser, index, matcher, validator, logparser, graph, linkextract, profile, mcp, scoring, multi-bundle, hidden, projection]
-timestamp: 2026-12-03T12:12:37Z
+timestamp: 2026-12-03T13:08:31Z
 ---
 
 # Architecture
@@ -85,7 +85,7 @@ Checks OKF markdown files for frontmatter conformance. Used by both the `validat
 
 Runs the native blocking validation contract. `Run(ctx, opts)` selects all, document, profile or graph checks and returns a versioned `Report`; its `ExitCode()` maps complete success to `0`, violations to `1`, and inability to complete to `2`.
 
-The checker loads the profile strictly, inventories every selected Markdown file independently of parsing, captures the input bytes, and reuses the parser/validator/index/graph implementation. Full validation combines document errors/warnings with required dangling, endpoint and cardinality checks. Orphan and superseded-dependency findings are reported as nonblocking advisories; the report's `blocking` flag, not severity alone, determines gate failure. Focused modes retain only their named concern and its prerequisites. Document-only mode allows a missing discovered profile while explicitly reporting `type_vocabulary_checked: false`; an explicit missing or existing invalid profile fails.
+The checker loads any selected profile strictly, inventories every selected Markdown file independently of parsing, captures input bytes and reuses the parser/validator/index/graph implementation. Complete validation combines document errors/warnings with required dangling checks and, when a profile is available, endpoint/cardinality checks. Orphan and superseded-dependency findings are nonblocking advisories. The `blocking` flag determines failure. Focused modes retain their concern and prerequisites. Missing automatic discovery is optional for all/docs/graph; explicit paths, profile-only mode and `RequireProfile` require a profile. `checks_skipped` makes unavailable profile checks explicit, while an existing malformed profile still fails. MCP `validate_doc` invokes the same checker with type selection and returns tool-level `isError` for violations/incomplete results.
 
 Before success, the checker verifies that the profile, file inventory and file contents still match the captured inputs. This is captured-byte evaluation with observed before/after consistency checks, not an atomic filesystem snapshot or a guarantee against edits after the run; CI should validate an immutable checkout. Reports include `mode`, `complete`, `checks_completed`, scope, file counts, input digest, findings and invariant match counts. No MCP subprocess, response parser or parallel vocabulary list is needed. `cmd/okf-mcp/validation.go` handles text/JSON output and the deadline. See [CI Documentation Validation](/docs/ci-validation.md) for the public contract and migration.
 
@@ -133,7 +133,7 @@ Loads and validates OKF relationship-profile YAML files.
 - `ClassifyHeading(heading string) (relName string, found bool)` — maps a normalized heading to a relationship type.
 - `InverseName(relName string) string` — returns the inverse relationship name, or `"referenced_by"` as fallback.
 
-MCP profile resolution at startup: explicit `--profile` path → auto-discovered `.okf-profile.yaml` in the scan root → `profile.Default()`. An invalid explicit path exits code 2; an invalid auto-discovered file logs a warning and falls back to the default. CLI validation uses strict loading without invalid-profile fallback; complete/profile/graph modes require a profile.
+MCP profile resolution at startup: explicit `--profile` path → auto-discovered `.okf-profile.yaml` in the scan root → `profile.Default()`. An invalid explicit path exits code 2; an invalid auto-discovered file logs a warning and falls back to the default. CLI and MCP validation reread the selected profile strictly without invalid-profile fallback; only profile-only checks, explicit profile paths and profile-required invocations require one. Other graph tools retain their startup-loaded projection.
 
 ## Design invariants
 
@@ -153,10 +153,10 @@ The thirty-one invariants are the correctness contracts the implementation uphol
 | I-10 | `validate_doc` returns at least one error for a file with frontmatter but no `type` field. |
 | I-11 | `get_index` returns a tree whose leaves are indexed `.md` files and reserved files. |
 | I-12 | `get_log` returns entries from **all** `log.md` files in the index, merged in reverse-chronological order, each tagged with a `source` field (relative path to its `log.md`); ties are broken by source ascending, then document order. |
-| I-13 | `--validate` runs all required document/profile/graph checks; exits 0 only after complete success, 1 for violations, 2 when validation cannot complete; does not start the MCP server. Focused `--validate-docs`, `--validate-profile` and `--validate-graph` modes use the same status contract. |
+| I-13 | `--validate` runs all applicable checks and discloses skipped optional-profile checks; exits 0 only after complete applicable success, 1 for violations, 2 when validation cannot complete. Profile-only checks, explicit paths and `--require-profile` require a profile. Focused CLI modes and MCP `validate_doc` share the checker/status contract; MCP reports `isError` for nonzero outcomes. |
 | I-14 | Pre-commit hook invokes complete `okf-mcp --validate` and blocks the commit on any nonzero exit. |
 | I-15 | `parser.DetectFrontmatter` is the single source of truth for frontmatter detection — used by both `Parse` and the validator. |
-| I-16 | `ValidateReserved` applies only E3; `ValidateDoc` applies only E0/E1/E2/W1–W4/N1. |
+| I-16 | `ValidateReserved` checks E3 structure and log N2/N3 notifications (E0 on read failure); `ValidateDoc` applies E0/E1/E2/W1–W4/N1. |
 | I-17 | Every document response (`list_docs`, `get_doc`, `get_index` leaf) includes a `bundle` field: the relative path to the nearest ancestor directory containing `index.md`, or the file's immediate parent directory if no ancestor has one. |
 | I-18 | `--enable-hidden` defaults to off. When off, the scanner behavior is byte-identical to pre-flag behavior (all dot-dirs skipped). |
 | I-19 | VCS directories (`.git`, `.hg`, `.svn`) are always skipped regardless of `--enable-hidden`. |
@@ -252,7 +252,7 @@ The scanner skips hidden directories by default (I-5, I-18). A repository that p
 ```
 okf-mcp                              # serve — hidden bundles invisible
 okf-mcp --enable-hidden              # serve — hidden bundles included
-okf-mcp --validate --enable-hidden   # complete gate; profile required; hidden bundles included
+okf-mcp --validate --enable-hidden   # all applicable checks; hidden bundles included
 okf-mcp --validate-docs              # document-only checks; hidden bundles invisible
 ```
 

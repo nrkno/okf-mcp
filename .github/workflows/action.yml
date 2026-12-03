@@ -113,6 +113,59 @@ jobs:
           CORRECTED_EXIT: ${{ steps.corrected.outputs.exit-code }}
         run: test "$CORRECTED_EXIT" = 0
 
+      - name: Remove the optional profile
+        shell: bash
+        run: rm .action-fixture/.okf-profile.yaml
+
+      - name: CI requires a profile by default
+        id: missing_profile
+        continue-on-error: true
+        uses: ./
+        with:
+          working-directory: .action-fixture
+          path: docs
+
+      - name: Verify missing required profile fails
+        shell: bash
+        env:
+          PROFILE_OUTCOME: ${{ steps.missing_profile.outcome }}
+          PROFILE_EXIT: ${{ steps.missing_profile.outputs.exit-code }}
+        run: |
+          test "$PROFILE_OUTCOME" = failure
+          test "$PROFILE_EXIT" = 2
+
+      - name: Applicable checks pass without a profile
+        id: optional_profile
+        uses: ./
+        with:
+          working-directory: .action-fixture
+          path: docs
+          require-profile: 'false'
+
+      - name: Remove the link target
+        shell: bash
+        run: rm .action-fixture/docs/anchor.md
+
+      - name: Profile-free dangling references fail
+        id: profile_free_violation
+        continue-on-error: true
+        uses: ./
+        with:
+          working-directory: .action-fixture
+          path: docs
+          require-profile: 'false'
+
+      - name: Verify profile-free graph enforcement
+        shell: bash
+        env:
+          OPTIONAL_EXIT: ${{ steps.optional_profile.outputs.exit-code }}
+          DANGLING_OUTCOME: ${{ steps.profile_free_violation.outcome }}
+          DANGLING_EXIT: ${{ steps.profile_free_violation.outputs.exit-code }}
+        run: |
+          test "$OPTIONAL_EXIT" = 0
+          test "$DANGLING_OUTCOME" = failure
+          test "$DANGLING_EXIT" = 1
+
       - name: Remove the test fixture
         if: always()
         shell: bash

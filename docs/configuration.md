@@ -3,7 +3,7 @@ type: Configuration
 title: Configuration
 description: How to register okf-mcp in MCP hosts and configure repository profiles, CLI flags, working directories, and graph validation.
 tags: [configuration, mcp, opencode, claude, permissions, client-setup, multi-bundle, hidden, okf-profile]
-timestamp: 2026-12-03T12:12:37Z
+timestamp: 2026-12-03T13:08:31Z
 ---
 
 # Configuration
@@ -27,20 +27,21 @@ Flags:
   -path string      Path to validate (relative to cwd) (default ".")
   -enable-hidden    Traverse hidden directories (except .git, .hg, .svn)
   -profile string   Path to an OKF relationship profile YAML file
+  -require-profile  Fail if no profile is available for validation
   -format string    Validation output: text or json (default "text")
   -timeout duration Validation deadline (default 30s)
 ```
 
-Choose exactly one validation mode. With none selected, the binary starts the MCP server. Restart the server to reload profile edits; each CLI validation run loads its own current profile.
+Choose exactly one validation mode. With none selected, the binary starts the MCP server. CLI runs and `validate_doc` calls read the current selected profile. Restart the MCP server after profile edits before using the other graph tools, whose projection retains the startup-loaded profile.
 
 ### Validation modes
 
 | Flag | Scope |
 |---|---|
-| `--validate` | Complete selected-file inventory, document conformance, strict profile loading and required graph checks |
+| `--validate` | Complete selected-file inventory, document conformance and graph checks; strict profile and its rules when available |
 | `--validate-docs` | Exhaustive per-file document conformance; types checked against a profile when available |
 | `--validate-profile` | Strict profile schema and supported rule references; no corpus scan |
-| `--validate-graph` | Graph prerequisites (indexability and declared types), dangling references, endpoint restrictions and invariants |
+| `--validate-graph` | Indexability, dangling references and orphan advisories; declared types, endpoint restrictions and invariants when a profile is available |
 
 Run the complete gate from the repository root:
 
@@ -48,23 +49,23 @@ Run the complete gate from the repository root:
 okf-mcp --validate --path docs --profile .okf-profile.yaml --enable-hidden
 ```
 
-Complete and graph-only validation require declared concept types and a valid profile. Document errors and warnings block complete and document-only validation. Graph-only mode checks the structural prerequisites for a trustworthy graph but does not require a title, description or tags. All dangling-reference, endpoint and invariant findings block complete and graph-only validation, regardless of graph severity labels.
+Complete and graph-only validation run profile-independent checks when no profile is discovered, and include canonical type, endpoint and invariant checks when a profile is available. Use `--require-profile` when all profile checks are mandatory. Document errors and warnings block complete/document-only validation. Graph-only mode checks indexability but does not require title, description or tags. Required dangling, endpoint and invariant findings block regardless of severity labels.
 
-Document-only mode permits an absent automatically discovered profile and reports `type_vocabulary_checked: false`; format checks still run for every selected file. When a profile exists, it supplies canonical known types. An explicitly requested missing profile or any existing malformed profile fails.
+An absent automatically discovered profile is permitted in complete, document-only and graph-only modes, with unavailable checks listed in `checks_skipped`. Profile-only mode, `--require-profile` or an explicit `--profile` path requires a profile. Any existing malformed or inaccessible profile fails. Document-only checks can validate frontmatter and reserved files without a closed type vocabulary.
 
 All modes share these exit codes:
 
-- `0` — all checks selected by the mode completed without blocking findings.
+- `0` — all applicable and required checks completed without blocking findings.
 - `1` — document, profile or graph violations.
 - `2` — invalid usage or inability to complete.
 
 `--format text` writes the report to stderr. `--format json` writes a report with `schema_version: 1` and an explicit `mode` to stdout. `--timeout` accepts a positive Go duration such as `30s` or `2m` and defaults to `30s`. See [CI Documentation Validation](/docs/ci-validation.md) for the complete contract and reusable integrations.
 
-**Migration:** `--validate` previously checked only indexed-document conformance. It now requests the full gate, including required profile/graph checks. Use `--validate-docs` for a document-only workflow; this mode still improves inventory completeness and makes document warnings blocking. The included pre-commit hook calls `--validate` and therefore adopts the full gate.
+**Migration:** `--validate` previously checked only indexed-document conformance. It now requests all applicable checks and explicitly discloses checks skipped for an absent optional profile. Use `--validate-docs` for document-only work and `--require-profile` for mandatory profile enforcement. All selected documents are inventoried and document warnings are blocking. The included pre-commit hook calls `--validate`.
 
 ### CI integration inputs
 
-The reusable GitHub action and GitLab remote template use `mode: all` for complete `--validate` checks. Their focused modes are `documents`, `profile` and `graph`. Both accept `working-directory`, `path`, `profile`, `enable-hidden` and `timeout`, and always request JSON output. Paths resolve from the selected validation root, with the caller's workspace as the outer containment boundary.
+The reusable GitHub action and GitLab remote template use `mode: all` and `require-profile: 'true'` by default. Their focused modes are `documents`, `profile` and `graph`. Both accept `working-directory`, `path`, `profile`, `require-profile`, `enable-hidden` and `timeout`, and always request JSON output. Set `require-profile: 'false'` and leave `profile` empty to permit intentional profile-free CI. Paths resolve from the selected validation root, with the caller workspace as the outer containment boundary.
 
 Pin the GitHub action's `uses` reference to a reviewed full commit. For GitLab, pin the remote-include URL and required `source-ref` input to the same commit; `job-name` and `stage` let the added job fit an existing pipeline. The template does not replace global workflow or stage configuration. See [CI Documentation Validation](/docs/ci-validation.md) for exact defaults, root merge-request rules and consumption examples.
 
@@ -109,7 +110,7 @@ Loads an OKF relationship profile YAML file that defines typed relationships bet
 
 For the MCP server, if `--profile` points to a missing or invalid file, the process exits with code `2`. If an auto-discovered `.okf-profile.yaml` is invalid, a warning is logged to stderr and the server falls back to the default profile so it can still start.
 
-CLI validation uses stricter loading. The explicit profile, or cwd's `.okf-profile.yaml` when no override is supplied, is required for complete, profile-only and graph-only modes. Document-only mode permits only an absent automatically discovered profile and makes the unchecked type vocabulary explicit. Invalid schema, identifiers and rule references are violations; file access failures mean validation could not complete. CLI validation never substitutes the empty default profile after a malformed profile. Its accepted document vocabulary comes from canonical `concept_types` declarations. MCP server behavior is unchanged.
+CLI validation and MCP `validate_doc` use strict loading. A profile is required only for profile-only checks, an explicit path or a profile-required invocation. Other modes permit an absent automatically discovered profile and disclose unchecked vocabulary/profile rules. Invalid schema, identifiers and rule references are violations; file access failures mean validation could not complete. Validation never substitutes the empty default after a malformed profile. A loaded profile supplies canonical `concept_types`; MCP `known_types` can further restrict docs validation. Server startup/navigation retains the tolerant behavior above.
 
 The MCP server logs profile loading to stderr. CLI validation includes profile selection in its report.
 
@@ -198,7 +199,7 @@ The injected instructions frame okf-mcp as the primary way to find documentation
 2. **`list_docs`** — list all indexed documents (each tagged with its `bundle`).
 3. **`list_tags`** — discover available topics and tags across all bundles.
 4. **`get_doc(topic, tags?)`** — retrieve a document, scored by title/tag/description match.
-5. **`validate_doc`** — check document conformance for a single file or the whole bundle.
+5. **`validate_doc`** — select docs, profile, graph or all validation; returns `isError` for violations/incomplete runs and preserves structured findings.
 6. **`get_log`** — access structured change log entries (each tagged with its source `log.md` path).
 7. **`graph_concept`** — return metadata and edge counts for a single concept.
 8. **`graph_relationships`** — return direct one-hop incoming/outgoing edges for a known concept; use `graph_trace` for transitive traversal.

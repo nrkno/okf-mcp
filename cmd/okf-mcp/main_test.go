@@ -145,7 +145,7 @@ func getTextContent(t *testing.T, result *mcp.CallToolResult) string {
 // Tool call helper
 // ---------------------------------------------------------------------------
 
-func callTool(t *testing.T, srv *mcptest.Server, name string, args map[string]any) *mcp.CallToolResult {
+func callTool(t *testing.T, srv *mcptest.Server, name string, args any) *mcp.CallToolResult {
 	t.Helper()
 	result, err := srv.Client().CallTool(context.Background(), mcp.CallToolRequest{
 		Params: mcp.CallToolParams{
@@ -667,7 +667,10 @@ func TestNewFixtureServerToolsCount(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestValidateDoc_BundleValid(t *testing.T) {
-	dir := setupFixtureDir(t)
+	dir := t.TempDir()
+	graphCLIWrite(t, dir, "guide.md", frontmatter("guide", "User guide", "A guide", []string{"api", "setup"}))
+	graphCLIWrite(t, dir, "index.md", "# Documentation\n")
+	graphCLIWrite(t, dir, "log.md", "---\ntype: Log\n---\n# Changes\n")
 	srv := newFixtureServer(t, dir, scanner.ScanOptions{})
 	defer srv.Close()
 
@@ -694,8 +697,8 @@ func TestValidateDoc_BundleInvalid(t *testing.T) {
 	defer srv.Close()
 
 	result := callTool(t, srv, "validate_doc", nil)
-	if result.IsError {
-		t.Fatalf("expected success, got error: %s", getTextContent(t, result))
+	if !result.IsError {
+		t.Fatalf("validation errors must set isError: %s", getTextContent(t, result))
 	}
 
 	var resp struct {
@@ -740,8 +743,8 @@ func TestValidateDoc_SingleFileReserved(t *testing.T) {
 	defer srv.Close()
 
 	result := callTool(t, srv, "validate_doc", map[string]any{"file_path": "index.md"})
-	if result.IsError {
-		t.Fatalf("expected success, got error: %s", getTextContent(t, result))
+	if !result.IsError {
+		t.Fatalf("invalid reserved metadata must set isError: %s", getTextContent(t, result))
 	}
 
 	var resp struct {

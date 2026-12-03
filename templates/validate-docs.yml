@@ -25,6 +25,11 @@ spec:
       type: string
       default: ''
       description: Profile path relative to the validation root; empty means discovery.
+    require-profile:
+      type: string
+      default: 'true'
+      options: ['true', 'false']
+      description: Require a valid profile; false permits applicable checks when discovery finds no profile.
     mode:
       type: string
       default: all
@@ -60,6 +65,9 @@ spec:
       expand: false
     OKF_PROFILE:
       value: $[[ inputs.profile ]]
+      expand: false
+    OKF_REQUIRE_PROFILE:
+      value: $[[ inputs.require-profile ]]
       expand: false
     OKF_MODE:
       value: $[[ inputs.mode ]]

@@ -62,6 +62,11 @@ func (idx *Index) Dir() string {
 	return idx.dir
 }
 
+// ScanOptions returns the immutable scan configuration selected at startup.
+func (idx *Index) ScanOptions() scanner.ScanOptions {
+	return idx.scanOpts
+}
+
 // Rebuild scans idx.dir, parses every .md file, and replaces the internal doc
 // and reserved slices atomically.
 //

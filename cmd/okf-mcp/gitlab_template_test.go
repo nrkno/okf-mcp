@@ -113,7 +113,7 @@ case "$1" in
     if test "$OKF_TEST_CASE" != missing-runner; then
       mkdir -p "$source_dir/ci"
       cat > "$source_dir/ci/run-validation.sh" <<'RUNNER'
-printf '%s\0' "$OKF_WORKING_DIRECTORY" "$OKF_PATH" "$OKF_PROFILE" "$OKF_MODE" "$OKF_ENABLE_HIDDEN" "$OKF_TIMEOUT" > "$OKF_TEST_INPUTS"
+printf '%s\0' "$OKF_WORKING_DIRECTORY" "$OKF_PATH" "$OKF_PROFILE" "$OKF_MODE" "$OKF_ENABLE_HIDDEN" "$OKF_TIMEOUT" "$OKF_REQUIRE_PROFILE" > "$OKF_TEST_INPUTS"
 printf '{"bootstrap_test":true}\n'
 exit "$OKF_TEST_EXIT"
 RUNNER
@@ -136,7 +136,7 @@ func TestGitLabTemplateBootstrap(t *testing.T) {
 		name string
 		exit int
 	}{
-		{"clean", 0}, {"violations", 1}, {"incomplete", 2},
+		{"clean", 0}, {"optional-profile", 0}, {"violations", 1}, {"incomplete", 2},
 		{"fetch-failure", 2}, {"wrong-commit", 2}, {"missing-runner", 2},
 		{"invalid-ref", 2}, {"cancel", 2},
 	} {
@@ -164,6 +164,9 @@ func TestGitLabTemplateBootstrap(t *testing.T) {
 			)
 			if tc.name == "invalid-ref" {
 				cmd.Env = append(cmd.Env, "OKF_SOURCE_REF=$(touch SHELL_EXECUTED)")
+			}
+			if tc.name == "optional-profile" {
+				cmd.Env = append(cmd.Env, "OKF_REQUIRE_PROFILE=false")
 			}
 			var output bytes.Buffer
 			cmd.Stdout, cmd.Stderr = &output, &output
@@ -219,9 +222,12 @@ func TestGitLabTemplateBootstrap(t *testing.T) {
 			if entries, err := os.ReadDir(workspace); err != nil || len(entries) != 0 {
 				t.Errorf("bootstrap modified the caller workspace: %v (%v)", entries, err)
 			}
-			if tc.name == "clean" || tc.name == "violations" || tc.name == "incomplete" {
+			if tc.name == "clean" || tc.name == "optional-profile" || tc.name == "violations" || tc.name == "incomplete" {
 				inputs, err := os.ReadFile(filepath.Join(control, "inputs"))
-				want := "subdirectory space\x00docs $(touch SHELL_EXECUTED); literal\x00profile\nwith-newline.yaml\x00all\x00false\x0030s\x00"
+				want := "subdirectory space\x00docs $(touch SHELL_EXECUTED); literal\x00profile\nwith-newline.yaml\x00all\x00false\x0030s\x00true\x00"
+				if tc.name == "optional-profile" {
+					want = strings.TrimSuffix(want, "true\x00") + "false\x00"
+				}
 				if err != nil || string(inputs) != want {
 					t.Errorf("input values changed in transit: %q (%v)", inputs, err)
 				}

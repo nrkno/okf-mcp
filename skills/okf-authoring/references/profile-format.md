@@ -4,7 +4,7 @@ For profile setup, start with [Configuring an OKF Profile](profile-setup.md). Co
 
 ## 1. What `.okf-profile.yaml` is
 
-`.okf-profile.yaml` is a YAML file at the scan root of an OKF bundle. It is optional for the MCP server and required by complete, profile-only and graph-only CLI validation. It defines a domain-specific relationship vocabulary for the bundle's Markdown documents: which headings classify links into which edge types, what the inverse of each edge is, which concept types may appear on each side of an edge, and what cardinality invariants should hold. `okf-mcp` loads it automatically on startup (auto-discover) or when given an explicit `--profile` flag. In MCP server mode, if no profile is found, `profile.Default()` is used: every link is recorded as an `untyped` edge and no integrity invariants are enforced. CLI validation has the stricter behavior in section 10.
+`.okf-profile.yaml` is a YAML file at the scan root of an OKF bundle. It is optional for navigation and profile-independent validation; profile-only checks, explicit paths and profile-required invocations require one. It defines the domain relationship vocabulary: heading classifications, inverses, endpoint types and cardinality invariants. Navigation loads the profile on startup; CLI and MCP validation reread the selected file strictly for each run. With no profile, links remain `untyped`, dangling checks still work, and unavailable profile checks are disclosed. See section 10 for validation behavior.
 
 ## 2. Top-level schema
 
@@ -12,7 +12,7 @@ For profile setup, start with [Configuring an OKF Profile](profile-setup.md). Co
 |-------|------|----------|-------------|
 | `name` | string | no | Human-readable profile name, logged on load |
 | `version` | string | **yes** | MUST be `"1.0"` |
-| `concept_types` | list | CLI: **yes**; MCP: no | Canonical document categories; strict CLI loading requires a non-empty vocabulary |
+| `concept_types` | list | Strict validation: **yes**; navigation loader: no | Canonical document categories; strict validation requires a non-empty vocabulary in a present profile |
 | `relationships` | list | no | Heading → edge-type mappings |
 | `invariants` | list | no | Cardinality rules over relationships |
 
@@ -20,10 +20,10 @@ For profile setup, start with [Configuring an OKF Profile](profile-setup.md). Co
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `name` | string | CLI: **yes**; MCP: recommended | Canonical concept type name; strict CLI loading requires a unique, trimmed, non-empty name other than `*` |
+| `name` | string | Strict validation: **yes**; navigation loader: recommended | Canonical concept type name; strict loading requires a unique, trimmed, non-empty name other than `*` |
 | `aliases` | string[] | no | Alternative names for the type |
 
-Aliases are stored verbatim and deduplicated; they are **not** normalized like heading aliases. They do not rewrite document frontmatter types or expand relationship allow-lists. Type checks use exact, case-sensitive frontmatter values. The tolerant MCP loader does not enforce unique or non-empty concept names. Strict CLI loading rejects duplicate, empty, untrimmed and wildcard names; complete/document/graph modes use the resulting canonical names to check document types.
+Aliases are stored verbatim and deduplicated; they are **not** normalized like heading aliases. They do not rewrite document frontmatter types or expand relationship allow-lists. Type checks use exact, case-sensitive frontmatter values. The tolerant navigation loader does not enforce unique or non-empty concept names. Strict CLI and MCP validation rejects duplicate, empty, untrimmed and wildcard names; complete/document/graph modes use the resulting canonical names to check document types.
 
 ## 4. `relationships[]`
 
@@ -85,6 +85,9 @@ The forward edge is `requirement.md → derived-from → anchor.md`: source type
 
 ```yaml
 version: "1.0"
+concept_types:
+  - name: anchor
+  - name: requirement
 relationships:
   - name: derived-from
     heading_aliases: [Derived from]
@@ -114,14 +117,14 @@ The invariant's `source_type` is a separate **checked-node selector**, not `allo
 |-------|------|----------|-------------|
 | `id` | string | **yes** | Short invariant identifier (e.g. `"P1"`) |
 | `description` | string | no | Human-readable explanation |
-| `source_type` | string | CLI: **yes**; MCP: no | Type of the node checked, in either direction; use `"*"` explicitly for all types. Strict CLI loading rejects omission; tolerant MCP omission matches an empty type. |
+| `source_type` | string | Strict validation: **yes**; navigation loader: no | Type of the node checked, in either direction; use `"*"` explicitly for all types. Strict loading rejects omission; tolerant navigation omission matches an empty type. |
 | `relationship` | string | **yes** | Relationship the invariant applies to |
 | `direction` | string | **yes** | `"incoming"` or `"outgoing"` |
 | `min` | int | no | Minimum required edge count; default `0` |
 | `max` | int | no | Maximum allowed edge count; default `0`; `-1` means unlimited; `0` means forbidden |
 | `severity` | string | **yes** | `"error"`, `"warning"`, or `"notification"` |
 
-A positive `min` greater than a non-negative `max` is rejected as contradictory. A `max` of `0` (also the omitted default) forbids the relationship in the given direction, while `max: -1` places no upper bound. Use integer, non-negative minima and `-1` or non-negative maxima. Strict CLI loading rejects null, float and other non-integer values; the tolerant MCP loader can coerce values such as null to zero.
+A positive `min` greater than a non-negative `max` is rejected as contradictory. A `max` of `0` (also the omitted default) forbids the relationship in the given direction, while `max: -1` places no upper bound. Use integer, non-negative minima and `-1` or non-negative maxima. Strict CLI and MCP validation rejects null, float and other non-integer values; the tolerant navigation loader can coerce values such as null to zero.
 
 Incoming checks count the original forward `relationship` name, not its displayed inverse. For example, to require an incoming `implements` link to a requirement, use `source_type: requirement`, `relationship: implements`, `direction: incoming`. Counts are extracted links, not unique target documents. Descriptions are explanatory and do not override fields.
 
@@ -199,7 +202,7 @@ invariants:
 
 ## 8. Loading order
 
-The MCP server resolves the profile in this order:
+The MCP server resolves its navigation profile at startup in this order:
 
 1. **Explicit `--profile <path>`** — if given, the file must be valid. An invalid explicit path exits code 2.
 2. **Auto-discovered `<scan-root>/.okf-profile.yaml`** — if present, it is loaded. An invalid discovered file logs a warning and falls through to the default profile.
@@ -207,11 +210,11 @@ The MCP server resolves the profile in this order:
 
 Profile selection is always logged to stderr.
 
-The scan root is the server process working directory. Explicit relative paths resolve from that directory. One startup-selected profile applies across all scanned bundles; nested bundle profiles are not independently discovered. Restart/reconnect the server after changing the profile; graph rebuilds do not reload it.
+The scan root is the server process working directory. Explicit relative paths resolve from that directory. One startup-selected profile applies across all scanned bundles; nested bundle profiles are not independently discovered. Restart/reconnect the server after changing the profile before using navigation tools; their graph rebuilds do not reload it. Validation rereads the selected profile and applies strict checks on every call, including when navigation fell back after an invalid discovered profile.
 
-`graph_integrity` evaluates type and cardinality constraints; its `profile_violations` filter includes cardinality findings. MCP `validate_doc` checks document conformance separately and supports an explicit single-file `known_types` list; profile declarations do not configure that argument. A binary supporting the complete CLI interface combines these structural checks under `--validate`, with blocking exit statuses and canonical types derived from the profile; see section 10. Earlier binaries used `--validate` for document conformance alone, so inspect the executable rather than inferring capability from the flag name.
+`graph_integrity` evaluates type and cardinality constraints; its `profile_violations` filter includes cardinality findings. Current `validate_doc` supports `type: docs|profile|graph|all` and uses the shared strict checker. A loaded profile supplies canonical document types; docs-only `known_types` can further restrict them for single-file or bulk validation. `type: all` combines conformance and graph checks and reports `isError` on blocking findings. Check installed tool schemas and CLI capabilities: older versions exposed only conformance through `validate_doc` and `--validate`.
 
-The tolerant MCP loader is not a strict, exhaustive schema validator: unknown fields and undeclared concept/relationship references are not all rejected. Keep field names and relationship/type spellings consistent. A loaded profile with neither relationships nor invariants reports `profile_loaded: false` in graph integrity results.
+The tolerant navigation loader is not a strict, exhaustive schema validator: unknown fields and undeclared concept/relationship references are not all rejected. Keep field names and relationship/type spellings consistent. A loaded profile with neither relationships nor invariants reports `profile_loaded: false` in `graph_integrity` results. The strict validation report instead marks a successfully validated profile as loaded regardless of whether it defines relationship rules.
 
 ## 9. Shared validation errors
 
@@ -228,18 +231,20 @@ The tolerant MCP loader is not a strict, exhaustive schema validator: unknown fi
 | `invariant ... has contradictory cardinality` | Positive `min` exceeds non-negative `max` | Adjust bounds or set `max: -1` for unlimited |
 
 
-## 10. Strict CLI validation
+## 10. Strict CLI and MCP validation
 
 Check `okf-mcp --help` for all four modes before relying on this interface. An installed older binary can expose `--validate` without performing graph checks.
 
 | Mode | Profile and validation behavior |
 |---|---|
-| `--validate` | Require a strict profile; validate every selected document, canonical types and required graph checks |
+| `--validate` | Validate every selected document and profile-independent graph check; include strict profile, canonical types and relationship rules when available |
 | `--validate-docs` | Validate every selected document; use a discovered or explicit strict profile for known types when available |
 | `--validate-profile` | Require and validate only the strict profile; do not scan a corpus |
-| `--validate-graph` | Require a strict profile; check indexability and declared types, dangling references, endpoint restrictions and cardinality; do not require titles/descriptions/tags |
+| `--validate-graph` | Check indexability and dangling references; include declared types, endpoints and cardinality when a profile is present; do not require titles/descriptions/tags |
 
-The modes are mutually exclusive. All except document-only mode require an explicit `--profile` file or cwd's `.okf-profile.yaml`. Document-only mode permits a missing automatically discovered profile and reports `type_vocabulary_checked: false`; it still rejects a missing explicitly requested profile or any existing malformed profile. Invalid profiles never trigger a default-profile fallback in CLI validation.
+The modes are mutually exclusive. Complete/docs/graph validation permits an absent automatically discovered `.okf-profile.yaml`; profile-only mode, an explicit `--profile` path or `--require-profile` requires a valid profile. Missing optional profiles are disclosed through `profile_loaded: false`, `type_vocabulary_checked: false` and `checks_skipped`. Existing malformed or inaccessible profiles never trigger a successful downgrade. MCP `validate_doc` selects the same checker through `type` (`docs` by default), with corresponding `profile` and `require_profile` inputs. A docs call supplying `known_types` can check that vocabulary without a profile and reports `type_vocabulary_checked: true`.
+
+Corpus validation requires selected Markdown files. A valid reserved-only selection can pass docs validation and profile-free all/graph validation; all/graph with a loaded profile requires at least one concept document. This preserves the profile-backed gate against an accidentally emptied corpus.
 
 Strict loading uses the same version `1.0` schema and relationship semantics, with these additional checks:
 
@@ -251,6 +256,6 @@ Strict loading uses the same version `1.0` schema and relationship semantics, wi
 
 Concept aliases remain descriptive metadata. They do not add accepted type spellings. New declared types need not have documents yet; graph reports expose invariant match counts so that an unused type is distinguishable from a checked document population. Endpoint-invalid edges can still count toward cardinality, but their endpoint findings independently block complete/graph validation.
 
-For every mode, exit `0` means all selected checks completed without blocking findings; `1` means violations; `2` means invalid usage or inability to complete. Complete/document validation blocks document errors and warnings, while document notifications are informational. Complete/graph validation blocks every required dangling, endpoint and invariant finding regardless of its severity label. Orphan and superseded-dependency findings are reported as nonblocking advisories. The `blocking` field controls whether a finding fails the gate; severity alone does not.
+For every mode, exit `0` means all applicable and required checks completed without blocking findings; `1` means violations; `2` means invalid usage or inability to complete. MCP `validate_doc` sets `isError: true` for either nonzero outcome and retains the structured report. Complete/docs validation blocks document errors and warnings, while notifications are informational. Complete/graph validation blocks required dangling, endpoint and invariant findings regardless of severity. Orphan and superseded-dependency findings are nonblocking advisories. The `blocking` field controls gate failure; severity alone does not.
 
-`--format json` emits `schema_version: 1`, the selected `mode`, `complete`, `checks_completed`, `type_vocabulary_checked`, findings and counts. `input_sha256` identifies the captured profile and selected file paths/content; before/after consistency checks do not make the filesystem capture atomic or cover edits after validation. Text output goes to stderr by default. Use `--path` to select the intended corpus inside cwd and `--enable-hidden` for hidden descendants; VCS internals remain excluded. All validation modes use a positive `--timeout`, defaulting to `30s`. A passing structural result does not establish source acceptance, semantic provenance, requirement satisfaction or hosting-service merge protection.
+`--format json` emits `schema_version: 1`, `mode`, `status`, `complete`, `profile_required`, `profile_loaded`, `checks_completed`, `checks_skipped`, `type_vocabulary_checked`, findings and counts. MCP returns the same report as JSON text and `structuredContent`, with the requested `type`. `complete` concerns applicable/required checks, not unavailable optional profile rules. `input_sha256` identifies captured profile and selected file paths/content; before/after checks do not make capture atomic or cover later edits. Text CLI output goes to stderr. Use `--path` for the corpus and `--enable-hidden` for hidden descendants; VCS internals remain excluded. A positive `--timeout` defaults to `30s`. Structural success does not establish acceptance, semantic provenance, requirement satisfaction or merge protection.

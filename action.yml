@@ -14,6 +14,9 @@ inputs:
   profile:
     description: Profile path relative to the validation root. Empty selects .okf-profile.yaml automatically. Must resolve inside the caller workspace.
     default: ''
+  require-profile:
+    description: 'Require a valid profile: true or false. Set false to allow applicable checks when the automatically discovered profile is absent.'
+    default: 'true'
   enable-hidden:
     description: 'Include hidden documentation directories: true or false. VCS internals remain excluded.'
     default: 'false'
@@ -45,6 +48,7 @@ runs:
         OKF_WORKING_DIRECTORY: ${{ inputs.working-directory }}
         OKF_PATH: ${{ inputs.path }}
         OKF_PROFILE: ${{ inputs.profile }}
+        OKF_REQUIRE_PROFILE: ${{ inputs.require-profile }}
         OKF_ENABLE_HIDDEN: ${{ inputs.enable-hidden }}
         OKF_TIMEOUT: ${{ inputs.timeout }}
       run: bash "$OKF_SOURCE_DIR/ci/run-validation.sh"

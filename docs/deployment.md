@@ -3,7 +3,7 @@ type: Playbook
 title: Deployment
 description: How to build, install, run, test, validate, and release okf-mcp — from local development to production binaries.
 tags: [deployment, build, release, go, binary, install, validate, pre-commit]
-timestamp: 2026-12-03T12:12:37Z
+timestamp: 2026-12-03T13:08:31Z
 ---
 
 # Deployment
@@ -75,7 +75,7 @@ Run the complete profile-driven gate from the repository root:
 okf-mcp --validate --path docs --profile .okf-profile.yaml --enable-hidden
 ```
 
-The command inventories the selected Markdown files before parsing, requires a strictly valid profile, derives known types from that profile, and checks document conformance, dangling references, relationship endpoints and all declared cardinality invariants. Document errors and warnings and every required graph finding block success. Missing or malformed documents cannot evade the gate by disappearing from the index. The command exits without starting the MCP server.
+The command inventories selected Markdown before parsing and checks document conformance, dangling references and graph advisories. With the explicit profile above, it also requires strict profile validation, canonical types, endpoint restrictions and cardinality invariants. Without an explicit profile, all applicable checks still run if automatic discovery finds none; `--require-profile` makes absence a failure. Document errors/warnings and required graph findings block success. Invalid documents cannot evade validation by disappearing from the index. The command exits without starting the MCP server.
 
 For focused work, choose one of the narrower modes:
 
@@ -85,13 +85,13 @@ okf-mcp --validate-profile --profile domain.yaml   # profile syntax and rules
 okf-mcp --validate-graph --path docs               # graph prerequisites and relationships
 ```
 
-All four modes are mutually exclusive. Document-only mode permits an absent automatically discovered profile and reports the type vocabulary as unchecked; an explicitly requested missing profile or any existing malformed profile fails. Graph-only mode checks indexability and declared types but does not check titles, descriptions or tags. Complete, profile-only and graph-only modes require a valid profile.
+All four modes are mutually exclusive. Complete/docs/graph modes permit an absent automatically discovered profile; profile-only mode and `--require-profile` require one. Any explicit missing path or existing malformed profile fails. Unavailable optional checks are disclosed through `checks_skipped`, `profile_loaded` and `type_vocabulary_checked`. Graph-only mode validates its structural prerequisites without requiring presentation metadata.
 
 ### Exit codes and output
 
 | Exit code | Meaning |
 |-----------|---------|
-| `0` | All checks selected by the mode completed without blocking findings |
+| `0` | All applicable and required checks completed without blocking findings |
 | `1` | Document, profile or graph violations |
 | `2` | Validation could not complete: invalid usage, I/O failure, timeout or changing inputs |
 
@@ -101,17 +101,17 @@ Text goes to stderr; `--format json` writes a versioned report with the selected
 
 Use the repository's composite GitHub Action with `uses: nrkno/okf-mcp@<full-commit>`, after checking out the repository to validate. On GitLab 17.0 or later, include `templates/validate-docs.yml` through an immutable raw GitHub URL and set its `source-ref` input to the same full commit. The GitLab template adds one job and retains the existing pipeline configuration.
 
-Both integrations support Linux and build the validator from its pinned source using `ci/run-validation.sh`. The GitHub action selects Go from that source's `go.mod`; the GitLab job uses a digest-pinned Go image. Neither requires a Go project or an installed validator in the consuming repository. They default to complete validation, preserve blocking exit codes, emit the native JSON report in the job log and clean temporary build files. The [integration guide](/docs/ci-validation.md) supplies exact inputs, pinning examples and merge-request prerequisites.
+Both integrations support Linux and build the validator from its pinned source using `ci/run-validation.sh`. The GitHub action selects Go from that source's `go.mod`; the GitLab job uses a digest-pinned Go image. Neither requires a Go project or an installed validator in the consuming repository. They default to complete validation with `require-profile: 'true'`, preserve blocking exit codes, emit the native JSON report in the job log and clean temporary build files. To permit an intentionally profile-free corpus, set `require-profile: 'false'` and leave `profile` empty. The [integration guide](/docs/ci-validation.md) supplies exact inputs, pinning examples and merge-request prerequisites.
 
 ### Migration from the previous `--validate`
 
-`--validate` previously checked indexed-document conformance, permitted warnings and omitted files that could not enter the index. It now requests complete document, profile and graph validation. Existing automation may fail until the selected corpus and profile meet the full contract.
+`--validate` previously checked indexed-document conformance, permitted warnings and omitted files that could not enter the index. It now requests all applicable document, profile and graph checks and discloses unavailable optional-profile checks. Existing automation may fail on formerly omitted documents, warnings or graph findings. Add `--require-profile` when repository policy requires profile enforcement even if the file is accidentally removed.
 
 Change a formatting-only workflow to `--validate-docs`. This mode validates every selected file and treats document warnings as blocking; it does not preserve the previous omissions. A missing automatically discovered profile permits document checks but leaves type-vocabulary validation explicitly unchecked.
 
 ### Pre-commit hook
 
-The included `.githooks/pre-commit` invokes `okf-mcp --validate`. It therefore requires a valid profile and runs the complete gate. Before enabling it, choose the intended documentation scope and ensure the profile describes the selected corpus. The unmodified hook selects the current working-directory tree; scope a repository-specific hook with `--path` when unrelated Markdown files are outside its OKF corpus.
+The included `.githooks/pre-commit` invokes `okf-mcp --validate` and runs every applicable check. Before enabling it, choose the intended documentation scope and add `--require-profile` if profile enforcement is mandatory. The unmodified hook selects the current working-directory tree; scope a repository-specific hook with `--path` when unrelated Markdown files are outside its OKF corpus.
 
 Install the hook with:
 
@@ -119,7 +119,7 @@ Install the hook with:
 git config core.hooksPath .githooks
 ```
 
-The hook requires `okf-mcp` to be on `$PATH`. A missing executable prints an installation reminder and blocks the commit. Validation violations and operational failures also block the commit. A repository intentionally using document-only pre-commit checks can select `--validate-docs`; keep the complete `--validate` command in CI when all checks must be required.
+The hook requires `okf-mcp` to be on `$PATH`. A missing executable prints an installation reminder and blocks the commit. Validation violations and operational failures also block the commit. A repository intentionally using document-only pre-commit checks can select `--validate-docs`; use `--validate --require-profile` in CI when all profile-backed checks must be required.
 
 ## Development
 

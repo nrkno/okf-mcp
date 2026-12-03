@@ -22,12 +22,18 @@ func runValidation(opts checker.Options, format string, timeout time.Duration, s
 		_, _ = fmt.Fprintf(stderr, "okf-mcp: unsupported report format %q (want text or json)\n", format)
 		return 2
 	}
-	if timeout <= 0 {
-		return writeValidationReport(checker.Incomplete(opts, fmt.Errorf("validation timeout must be positive")), format, stdout, stderr)
-	}
 	signalCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
-	ctx, cancel := context.WithTimeout(signalCtx, timeout)
+	return writeValidationReport(checkWithTimeout(signalCtx, opts, timeout), format, stdout, stderr)
+}
+
+// checkWithTimeout is shared by the CLI and MCP. The worker only reads captured
+// inputs; a buffered result lets it finish after a caller's deadline has elapsed.
+func checkWithTimeout(parent context.Context, opts checker.Options, timeout time.Duration) checker.Report {
+	if timeout <= 0 {
+		return checker.Incomplete(opts, fmt.Errorf("validation timeout must be positive"))
+	}
+	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
 	completed := make(chan checker.Report, 1)
 	go func() { completed <- checker.Run(ctx, opts) }()
@@ -40,7 +46,7 @@ func runValidation(opts checker.Options, format string, timeout time.Duration, s
 	case <-ctx.Done():
 		report = checker.Incomplete(opts, ctx.Err())
 	}
-	return writeValidationReport(report, format, stdout, stderr)
+	return report
 }
 
 func writeValidationReport(report checker.Report, format string, stdout, stderr io.Writer) int {
@@ -57,8 +63,11 @@ func writeValidationReport(report checker.Report, format string, stdout, stderr 
 	fmt.Fprintf(&out, "okf-mcp: %s validation: %s (scope %s)\n", report.Mode, report.Status, report.Scope)
 	if report.ProfileLoaded {
 		fmt.Fprintf(&out, "Profile: %s\n", report.ProfilePath)
-	} else if report.Mode == checker.Documents {
-		fmt.Fprintln(&out, "No profile loaded; document type vocabulary was not checked.")
+	} else {
+		fmt.Fprintln(&out, "No profile loaded; see skipped checks for unavailable profile rules.")
+	}
+	for _, skipped := range report.ChecksSkipped {
+		fmt.Fprintf(&out, "Skipped check %s: %s\n", skipped.Check, skipped.Reason)
 	}
 	for _, f := range report.Findings {
 		policy := "advisory"

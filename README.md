@@ -14,7 +14,7 @@ For reusable agent methodology, install the [portable OKF authoring skill](docs/
 
 For blocking local and CI checks, use the native [profile-driven validation command](docs/ci-validation.md). It validates the complete selected Markdown corpus and reports document, profile and graph violations through process exit codes, without an MCP client or agent.
 
-Reusable CI integrations are included: a [GitHub Action](action.yml) consumed with `uses: nrkno/okf-mcp@<full-commit>` and a [GitLab remote-include template](templates/validate-docs.yml). Both build the pinned validator source and run complete validation by default. See the [integration guide](docs/ci-validation.md#reusable-github-action) for inputs, immutable pins and additive pipeline setup.
+Reusable CI integrations are included: a [GitHub Action](action.yml) consumed with `uses: nrkno/okf-mcp@<full-commit>` and a [GitLab remote-include template](templates/validate-docs.yml). Both build pinned validator source and default to complete validation with `require-profile: 'true'`. Set that input to `'false'` for an intentional profile-free corpus. See the [integration guide](docs/ci-validation.md#reusable-github-action) for inputs, immutable pins and additive pipeline setup.
 
 ## Installation
 
@@ -32,7 +32,7 @@ go install ./cmd/okf-mcp
 
 ## Pre-commit hook
 
-A git pre-commit hook is included in `.githooks/pre-commit`. It invokes the complete `--validate` gate and requires a valid profile. Before enabling it, choose the intended documentation scope and ensure the profile covers that corpus; the unmodified hook selects the working-directory tree. Use `--path` in a repository-specific hook when unrelated Markdown files are outside the OKF corpus. See [CI Documentation Validation](docs/ci-validation.md) for migration and limits.
+A git pre-commit hook is included in `.githooks/pre-commit`. It invokes `--validate` for every applicable check. Before enabling it, choose the intended documentation scope; the unmodified hook selects the working-directory tree. Add `--require-profile` when profile enforcement is mandatory, and use `--path` when unrelated Markdown files are outside the OKF corpus. See [CI Documentation Validation](docs/ci-validation.md) for migration and limits.
 
 Install the hook:
 
@@ -192,20 +192,21 @@ Flags:
   -path string      Path to validate (relative to cwd) (default ".")
   -enable-hidden    Traverse hidden directories (except .git, .hg, .svn)
   -profile string   Path to an .okf-profile.yaml file (auto-discovered by default)
+  -require-profile  Fail if no profile is available for validation
   -format string    Validation output: text or json (default "text")
   -timeout duration Validation deadline (default 30s)
 ```
 
 ### Validation modes
 
-`--validate` runs all required checks in one native CLI invocation:
+`--validate` runs every applicable check in one native CLI invocation:
 
 ```sh
 okf-mcp --validate --path docs --profile .okf-profile.yaml --enable-hidden
 okf-mcp --validate --path docs --format json > okf-validation.json
 ```
 
-It inventories selected `.md` files before parsing, requires a strictly valid profile, derives canonical types from the profile, and fails on document errors/warnings, dangling references, invalid relationship endpoints and violated cardinality rules. It rejects invalid or unsupported profile rules and fails closed on operational failures or changing inputs.
+It inventories selected `.md` files before parsing and checks document/reserved-file conformance and profile-independent graph integrity. When a profile is available, it validates that profile strictly, derives canonical types and enforces endpoint/cardinality rules. An absent automatically discovered profile is disclosed through `profile_loaded`, `type_vocabulary_checked` and `checks_skipped`. Add `--require-profile` to fail when the profile is absent. Existing malformed profiles, explicit missing paths, operational failures and changing inputs never trigger a successful downgrade.
 
 For a narrower concern, select one of these mutually exclusive modes:
 
@@ -213,13 +214,13 @@ For a narrower concern, select one of these mutually exclusive modes:
 |---|---|
 | `--validate-docs` | Conformance of every selected document and reserved file; canonical types when a profile is available |
 | `--validate-profile` | Strict profile schema, canonical identifiers and rule references without scanning documents |
-| `--validate-graph` | Indexability and declared types needed for a trustworthy graph, then dangling links, endpoint restrictions and cardinality |
+| `--validate-graph` | Indexability, dangling links and orphan advisories; declared types, endpoint restrictions and cardinality when a profile is available |
 
-Document-only mode can run when the automatically discovered profile is absent and explicitly reports `type_vocabulary_checked: false`. An explicitly requested missing profile or any existing malformed profile still fails. Graph-only mode does not require titles, descriptions or tags. Complete, profile-only and graph-only validation require a valid profile.
+Complete, document-only and graph-only modes can run when the automatically discovered profile is absent. Profile-only mode, an explicit `--profile` path or `--require-profile` requires a profile. Existing malformed profiles still fail. Graph-only mode does not require titles, descriptions or tags; document/all modes do. Document warnings and required graph findings block success, while notifications and graph advisories remain informational.
 
-All validation modes exit `0` only when their selected checks complete without blocking findings, `1` for violations and `2` when validation could not complete. The default text report goes to stderr; `--format json` produces a versioned report with its `mode` on stdout. `--timeout` defaults to `30s` and accepts positive durations.
+All validation modes exit `0` only when their applicable and required checks complete without blocking findings, `1` for violations and `2` when validation could not complete. The default text report goes to stderr; `--format json` produces a versioned report with its `mode` on stdout. `--timeout` defaults to `30s` and accepts positive durations.
 
-**Migration:** `--validate` now means complete validation. Existing callers that need document-only checks should select `--validate-docs`; this mode still validates formerly omitted files and makes document warnings blocking. The included pre-commit hook calls `--validate` and adopts the full gate. See [CI Documentation Validation](docs/ci-validation.md) for scope, failure semantics and the reusable GitLab/GitHub integrations. Passing establishes the selected structural checks, not semantic satisfaction or merge-protection settings.
+**Migration:** `--validate` now means every applicable check. Existing callers that need document-only checks should select `--validate-docs`; this mode still validates formerly omitted files and makes document warnings blocking. Add `--require-profile` for mandatory profile enforcement. The included pre-commit hook calls `--validate`. See [CI Documentation Validation](docs/ci-validation.md) for scope, failure semantics and reusable integrations. Passing establishes selected structural checks, not semantic satisfaction or merge-protection settings.
 
 ### `--path string`
 
@@ -325,43 +326,17 @@ Finds the best-matching document for a topic query and returns its full content 
 
 ### `validate_doc`
 
-Validates OKF-conformant documents against the frontmatter schema and reports errors, warnings, and notifications. Can validate a single file or the entire bundle.
+Runs the shared validator through MCP. Select `type: docs` (default), `profile`, `graph` or `all`. Use `file_path` for one document or reserved file in docs mode, or `path` for a corpus directory. Optional inputs include `profile`, `require_profile`, `enable_hidden`, `timeout` and the docs-only additional `known_types` vocabulary.
 
-**Parameters:**
+The result includes JSON text and `structuredContent`, with `status: passed|violations|incomplete`, `complete`, executed/skipped checks, profile state, findings and counts. **`isError` is true when validation finds blocking violations or cannot complete.** Document warnings block docs/all validation; a zero error count alone is insufficient.
 
-| Param | Type | Required | Default | Description |
-|-------|------|----------|---------|-------------|
-| `file_path` | string | no | — | Relative path of a single file to validate. If omitted, validates the entire bundle. |
-| `known_types` | string[] | no | — | List of known OKF type values (used to flag unknown types as W3). |
-
-**Response fields:**
-
-| Field | Type | Description |
-|-------|------|-------------|
-| `summary.files` | int | Total files checked |
-| `summary.errors` | int | Count of error-severity findings |
-| `summary.warnings` | int | Count of warning-severity findings |
-| `summary.notifications` | int | Count of notification-severity findings |
-| `findings` | array | Validation findings, each with `code`, `severity`, `file`, `line`, `message` |
-
-**Example response:**
-
-```json
-{
-  "summary": {"files": 6, "errors": 0, "warnings": 1, "notifications": 0},
-  "findings": [
-    {
-      "code": "W1",
-      "severity": "warning",
-      "file": "docs/architecture.md",
-      "line": 0,
-      "message": "missing title"
-    }
-  ]
-}
+```text
+validate_doc(type="docs", path="docs")
+validate_doc(file_path="docs/index.md")
+validate_doc(type="all", path="docs", require_profile=true)
 ```
 
-A conformant bundle returns `summary.errors == 0`. For non-interactive document checks, use `okf-mcp --validate-docs`: it applies the same conformance rules but inventories every selected file and makes warnings blocking. `okf-mcp --validate` additionally requires profile and graph checks (see [CLI flags](#cli-flags)).
+An absent automatically discovered profile permits applicable checks and is disclosed in `checks_skipped`; explicit missing or existing invalid profiles fail. A loaded profile supplies canonical types, and `known_types` can further restrict them for either single-file or bulk docs validation. See the [complete tool reference](docs/tools.md#validate_doc) and [CLI/CI validation contract](docs/ci-validation.md).
 
 ---
 

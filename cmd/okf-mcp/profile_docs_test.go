@@ -192,10 +192,18 @@ func TestPublishedProfileExamples(t *testing.T) {
 							t.Fatalf("wrong finding: %v", finding)
 						}
 					}
-					// Graph errors do not manufacture frontmatter errors.
-					unmarshalText(t, callTool(t, srv, "validate_doc", nil), &result)
-					if result["summary"].(map[string]any)["Errors"] != float64(0) {
-						t.Fatalf("document validation errors: %v", result)
+					// Graph errors do not manufacture frontmatter errors. The
+					// guide's closed vocabulary independently rejects design.
+					status := "passed"
+					if prof.name == "guide" && tc.name == "wrong target type" {
+						status = "violations"
+					}
+					validation := mcpValidate(t, srv, nil, status)
+					if validation.Summary.Errors != 0 {
+						t.Fatalf("document validation errors: %+v", validation)
+					}
+					if status == "violations" {
+						graphCLIRequireFinding(t, validation.graphCLIReport, "W3", "design")
 					}
 				})
 			}
@@ -261,7 +269,7 @@ func TestPublishedSourceTargetExample(t *testing.T) {
 		},
 		{
 			name:         "case sensitive source type even with declared alias",
-			profile:      profiles[0] + "concept_types:\n  - name: requirement\n    aliases: [Requirement]\n",
+			profile:      strings.Replace(profiles[0], "  - name: requirement\n", "  - name: requirement\n    aliases: [Requirement]\n", 1),
 			requirement:  strings.ReplaceAll(docs[0], "type: requirement", "type: Requirement"),
 			wantMessages: []string{`Source type "Requirement" is not allowed`},
 		},
@@ -320,9 +328,15 @@ func TestPublishedSourceTargetExample(t *testing.T) {
 					t.Fatalf("wanted %s %s containing %q: %v", check, severity, want, finding)
 				}
 			}
-			unmarshalText(t, callTool(t, srv, "validate_doc", nil), &result)
-			if result["summary"].(map[string]any)["Errors"] != float64(0) {
-				t.Fatalf("graph findings are not document conformance errors: %v", result)
+			validation := mcpValidate(t, srv, nil, "violations")
+			if tc.name == "incoming counts forward name not displayed inverse" {
+				// Navigation permits this legacy profile, but validation must
+				// reject an undeclared canonical rule reference.
+				graphCLIRequireFinding(t, validation.graphCLIReport, "PROFILE_INVALID", "derives")
+			} else if validation.Summary.Errors != 0 || validation.Summary.Warnings == 0 {
+				// These minimal teaching documents omit metadata. Their
+				// warnings fail validation independently of graph findings.
+				t.Fatalf("expected only document metadata/type warnings: %+v", validation)
 			}
 		})
 	}

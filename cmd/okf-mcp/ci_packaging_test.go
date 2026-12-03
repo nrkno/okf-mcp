@@ -208,6 +208,30 @@ func TestCIValidationScript(t *testing.T) {
 		graphCLIWrite(t, workspace, "docs/.hidden/bad.md", "# Missing frontmatter\n")
 		ciRunScript(t, workspace, map[string]string{"OKF_ENABLE_HIDDEN": "true"}, 1, true)
 	})
+	t.Run("required and optional profiles", func(t *testing.T) {
+		workspace := t.TempDir()
+		ciWorkflowRunStep(t, "Create an isolated documentation fixture", workspace)
+		ciWorkflowRunStep(t, "Remove the optional profile", workspace)
+		settings := map[string]string{"OKF_WORKING_DIRECTORY": ".action-fixture"}
+		required := ciRunScript(t, workspace, settings, 2, true)
+		if !required.ProfileRequired || required.ProfileLoaded {
+			t.Errorf("CI must require the profile by default: %+v", required)
+		}
+		ciWorkflowRunStep(t, "Verify missing required profile fails", workspace, "PROFILE_OUTCOME=failure", "PROFILE_EXIT=2")
+		settings["OKF_REQUIRE_PROFILE"] = "false"
+		optional := ciRunScript(t, workspace, settings, 0, true)
+		if optional.ProfileRequired || optional.ProfileLoaded || optional.TypeVocabularyChecked || len(optional.ChecksSkipped) == 0 {
+			t.Errorf("optional profile report must disclose unchecked profile rules: %+v", optional)
+		}
+		ciWorkflowRunStep(t, "Remove the link target", workspace)
+		dangling := ciRunScript(t, workspace, settings, 1, true)
+		graphCLIRequireFinding(t, dangling, "dangling", "")
+		ciWorkflowRunStep(t, "Verify profile-free graph enforcement", workspace, "OPTIONAL_EXIT=0", "DANGLING_OUTCOME=failure", "DANGLING_EXIT=1")
+		settings["OKF_MODE"] = "documents"
+		ciRunScript(t, workspace, settings, 0, true)
+		settings["OKF_PROFILE"] = ".okf-profile.yaml"
+		ciRunScript(t, workspace, settings, 2, true)
+	})
 	t.Run("literal shell characters remain data", func(t *testing.T) {
 		workspace := t.TempDir()
 		literal := "docs space $(touch SHELL_EXECUTED); literal"
@@ -251,6 +275,8 @@ func TestCIValidationScript(t *testing.T) {
 		}{
 			{"mode expression", map[string]string{"OKF_MODE": "all; touch SHELL_EXECUTED"}, false},
 			{"boolean expression", map[string]string{"OKF_ENABLE_HIDDEN": "true; touch SHELL_EXECUTED"}, false},
+			{"profile requirement expression", map[string]string{"OKF_REQUIRE_PROFILE": "false; touch SHELL_EXECUTED"}, false},
+			{"empty profile requirement", map[string]string{"OKF_REQUIRE_PROFILE": ""}, false},
 			{"empty mode", map[string]string{"OKF_MODE": ""}, false},
 			{"outside working directory", map[string]string{"OKF_WORKING_DIRECTORY": outside}, false},
 			{"symlink working directory", map[string]string{"OKF_WORKING_DIRECTORY": "escape"}, false},

@@ -3,12 +3,14 @@ type: Log
 title: Documentation Change Log
 description: Chronological record of changes to the docs/ bundle for plattform-okf-mcp.
 tags: [changelog, log, okf, multi-bundle]
-timestamp: 2026-12-03T12:12:37Z
+timestamp: 2026-12-03T13:08:31Z
 ---
 
 # Directory Update Log
 
 ## 2026-12-03
+
+**Update**: [CI Documentation Validation](/docs/ci-validation.md), [MCP Tools Reference](/docs/tools.md), [Configuration](/docs/configuration.md), [Deployment](/docs/deployment.md), [Architecture](/docs/architecture.md), [Configuring an OKF Profile](/docs/okf-profile.md), [OKF Profile Format](/docs/okf-profile-format.md), [Portable OKF Authoring Skill](/docs/okf-authoring.md), `README.md`, `AGENTS.md`, `skills/okf-authoring/` — Make local all/docs/graph validation run applicable checks when automatic profile discovery finds no file, disclose skipped profile rules, and add explicit profile requirements. Keep reusable CI profile enforcement enabled by default with an opt-out input. Document MCP concern selection, shared lowercase reports and tool-level failures, strict profile reload versus navigation caching, reserved-file limits and the empty-corpus boundary. Synchronize the portable profile reference and retain capability checks for older installations.
 
 **Creation**: `action.yml`, `ci/run-validation.sh`, `templates/validate-docs.yml` — Package complete and focused validation as a reusable Linux GitHub Action and an additive GitLab remote-include template. Share one native CLI adapter, pin source/toolchain inputs, preserve nonzero outcomes and keep temporary build files outside the consuming workspace. Update [CI Documentation Validation](/docs/ci-validation.md), [Deployment](/docs/deployment.md), [Configuration](/docs/configuration.md) and `README.md` with consumption examples, input mapping and the distinction between packaged checks and observed pipeline or merge enforcement.
 

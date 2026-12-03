@@ -23,8 +23,13 @@ type graphCLIReport struct {
 	Complete              bool   `json:"complete"`
 	Status                string `json:"status"`
 	ProfileLoaded         bool   `json:"profile_loaded"`
+	ProfileRequired       bool   `json:"profile_required"`
 	TypeVocabularyChecked bool   `json:"type_vocabulary_checked"`
-	Findings              []struct {
+	ChecksSkipped         []struct {
+		Check  string `json:"check"`
+		Reason string `json:"reason"`
+	} `json:"checks_skipped"`
+	Findings []struct {
 		Code     string `json:"code"`
 		Severity string `json:"severity"`
 		File     string `json:"file"`
@@ -156,8 +161,11 @@ func graphCLIRunMode(t *testing.T, bin, dir, mode string, args ...string) (graph
 	if wantStatus == "" || report.Status != wantStatus {
 		t.Errorf("exit=%d status=%q, want status=%q", exit, report.Status, wantStatus)
 	}
-	if exit == 0 && ((mode != "--validate-docs" && !report.ProfileLoaded) || report.Summary.Blocking != 0) {
-		t.Errorf("success without loaded profile or with blocking findings: %+v", report)
+	if exit == 0 && ((report.ProfileRequired && !report.ProfileLoaded) || report.Summary.Blocking != 0) {
+		t.Errorf("success without a required profile or with blocking findings: %+v", report)
+	}
+	if exit == 0 && !report.ProfileLoaded && len(report.ChecksSkipped) == 0 {
+		t.Error("success without a profile must disclose unavailable checks")
 	}
 	if exit == 1 && report.Summary.Blocking == 0 {
 		t.Error("violation exit must report at least one blocking finding")
@@ -428,13 +436,13 @@ func TestCLI_ValidationModes(t *testing.T) {
 			exit: 1, message: "duplicate",
 		},
 		{
-			name: "missing profile is incomplete",
+			name: "required missing profile is incomplete",
 			change: func(t *testing.T, dir string) {
 				if err := os.Remove(filepath.Join(dir, ".okf-profile.yaml")); err != nil {
 					t.Fatal(err)
 				}
 			},
-			exit: 2,
+			args: []string{"--require-profile"}, exit: 2,
 		},
 		{name: "missing corpus is incomplete", args: []string{"--path", "missing"}, exit: 2},
 		{name: "expired deadline is incomplete", args: []string{"--timeout", "1ns"}, exit: 2},
@@ -536,14 +544,24 @@ func TestCLI_ValidationModes(t *testing.T) {
 		}
 	})
 
-	t.Run("document-only may operate without a profile and reports vocabulary unchecked", func(t *testing.T) {
+	t.Run("applicable checks run without an optional profile and disclose skipped rules", func(t *testing.T) {
 		dir := graphCLIFixture(t)
 		if err := os.Remove(filepath.Join(dir, ".okf-profile.yaml")); err != nil {
 			t.Fatal(err)
 		}
-		report, exit := graphCLIRunMode(t, bin, dir, "--validate-docs")
-		if exit != 0 || report.ProfileLoaded || report.TypeVocabularyChecked {
-			t.Errorf("document-only absent-profile contract: exit=%d report=%+v", exit, report)
+		for _, mode := range []string{"--validate", "--validate-docs", "--validate-graph"} {
+			report, exit := graphCLIRunMode(t, bin, dir, mode)
+			if exit != 0 || !report.Complete || report.ProfileLoaded || report.ProfileRequired || report.TypeVocabularyChecked || len(report.ChecksSkipped) == 0 {
+				t.Errorf("%s absent-profile contract: exit=%d report=%+v", mode, exit, report)
+			}
+		}
+		graphCLIWrite(t, dir, "docs/retry.md", graphCLIRequirement("[Missing](/docs/missing.md)\n"))
+		for _, mode := range []string{"--validate", "--validate-graph"} {
+			report, exit := graphCLIRunMode(t, bin, dir, mode)
+			if exit != 1 {
+				t.Fatalf("%s must still reject dangling links without a profile: exit=%d report=%+v", mode, exit, report)
+			}
+			graphCLIRequireFinding(t, report, "dangling", "does not resolve")
 		}
 	})
 

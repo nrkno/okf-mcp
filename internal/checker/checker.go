@@ -30,14 +30,17 @@ const (
 	Graph     Mode = "graph"
 )
 
-// Options defines the corpus boundary. Path must be inside Root; links remain
-// relative to Root even when Path selects a smaller subtree.
+// Options defines the corpus boundary. Path and FilePath must be inside Root;
+// links remain relative to Root even when Path selects a smaller subtree.
 type Options struct {
-	Mode         Mode
-	Root         string
-	Path         string
-	Profile      string
-	EnableHidden bool
+	Mode           Mode
+	Root           string
+	Path           string
+	FilePath       string // single-file documents mode; mutually exclusive with a subtree Path
+	Profile        string
+	RequireProfile bool
+	KnownTypes     []string // optional additional vocabulary restriction in documents mode
+	EnableHidden   bool
 }
 
 // Finding is an actionable diagnostic. Blocking is independent of the label:
@@ -71,8 +74,16 @@ type InvariantMatch struct {
 	Matched    int    `json:"matched"`
 }
 
-// Report is the versioned machine-readable result. Complete means every check
-// selected by Mode ran; a rejected profile/document can prevent later checks.
+// SkippedCheck identifies an unavailable optional check. Unselected concerns
+// are not skipped checks; for example documents mode does not select graph rules.
+type SkippedCheck struct {
+	Check  string `json:"check"`
+	Reason string `json:"reason"`
+}
+
+// Report is the versioned machine-readable result. Complete means every
+// applicable required check ran; optional profile-dependent checks may be
+// explicitly skipped when no profile exists. Invalid inputs can prevent later checks.
 type Report struct {
 	SchemaVersion         int              `json:"schema_version"`
 	Mode                  Mode             `json:"mode"`
@@ -82,10 +93,12 @@ type Report struct {
 	EnableHidden          bool             `json:"enable_hidden"`
 	ProfilePath           string           `json:"profile_path"`
 	ProfileLoaded         bool             `json:"profile_loaded"`
+	ProfileRequired       bool             `json:"profile_required"`
 	TypeVocabularyChecked bool             `json:"type_vocabulary_checked"`
 	InputSHA256           string           `json:"input_sha256,omitempty"`
 	Files                 []string         `json:"files"`
 	ChecksCompleted       []string         `json:"checks_completed"`
+	ChecksSkipped         []SkippedCheck   `json:"checks_skipped"`
 	Findings              []Finding        `json:"findings"`
 	InvariantMatches      []InvariantMatch `json:"invariant_matches"`
 	Summary               Summary          `json:"summary"`
@@ -111,11 +124,16 @@ func Incomplete(opts Options, err error) Report {
 }
 
 func newReport(opts Options) Report {
+	scope := opts.Path
+	if opts.FilePath != "" {
+		scope = opts.FilePath
+	}
 	return Report{
 		SchemaVersion: 1, Mode: opts.Mode, Status: "incomplete",
-		Scope: opts.Path, EnableHidden: opts.EnableHidden, ProfilePath: opts.Profile,
-		Files: []string{}, ChecksCompleted: []string{}, Findings: []Finding{},
-		InvariantMatches: []InvariantMatch{},
+		Scope: scope, EnableHidden: opts.EnableHidden, ProfilePath: opts.Profile,
+		ProfileRequired: opts.RequireProfile || opts.Mode == Profile || opts.Profile != "",
+		Files:           []string{}, ChecksCompleted: []string{}, Findings: []Finding{},
+		ChecksSkipped: []SkippedCheck{}, InvariantMatches: []InvariantMatch{},
 	}
 }
 
@@ -154,6 +172,14 @@ func Run(ctx context.Context, opts Options) Report {
 		r.fail(fmt.Errorf("unknown validation mode %q", opts.Mode))
 		return r
 	}
+	if opts.FilePath != "" && (opts.Mode != Documents || filepath.Clean(opts.Path) != ".") {
+		r.fail(fmt.Errorf("file_path requires documents mode and cannot be combined with a subtree path"))
+		return r
+	}
+	if len(opts.KnownTypes) > 0 && opts.Mode != Documents {
+		r.fail(fmt.Errorf("known_types requires documents mode"))
+		return r
+	}
 	root, err := filepath.Abs(opts.Root)
 	if err != nil {
 		r.fail(err)
@@ -171,13 +197,13 @@ func Run(ctx context.Context, opts Options) Report {
 	}
 	r.ProfilePath = displayPath(root, profilePath)
 	profileInput, err := readInput(profilePath)
-	profileMissing := os.IsNotExist(err) && opts.Mode == Documents && opts.Profile == ""
+	profileMissing := os.IsNotExist(err) && !r.ProfileRequired
 	if err != nil && !profileMissing {
 		r.fail(fmt.Errorf("read profile %s: %w", r.ProfilePath, err))
 		return r
 	}
 	var prof *profile.Profile
-	var knownTypes []string
+	knownTypes := opts.KnownTypes
 	if !profileMissing {
 		prof, err = profile.ParseStrict(profileInput.data)
 		if err != nil {
@@ -187,8 +213,16 @@ func Run(ctx context.Context, opts Options) Report {
 		}
 		r.ProfileLoaded = true
 		r.ChecksCompleted = append(r.ChecksCompleted, "profile")
+		knownTypes = make([]string, 0, len(prof.ConceptTypes))
 		for _, typ := range prof.ConceptTypes {
 			knownTypes = append(knownTypes, typ.Name)
+		}
+	} else {
+		r.ChecksSkipped = append(r.ChecksSkipped, SkippedCheck{Check: "profile", Reason: "profile_missing"})
+		if opts.Mode == All || opts.Mode == Graph {
+			for _, check := range []string{"profile_violations", "invariants", "superseded_deps"} {
+				r.ChecksSkipped = append(r.ChecksSkipped, SkippedCheck{Check: check, Reason: "profile_missing"})
+			}
 		}
 	}
 	if opts.Mode == Profile {
@@ -207,6 +241,10 @@ func Run(ctx context.Context, opts Options) Report {
 	}
 
 	scope := opts.Path
+	singleFile := opts.FilePath != ""
+	if singleFile {
+		scope = opts.FilePath
+	}
 	if scope == "" {
 		scope = "."
 	}
@@ -214,7 +252,7 @@ func Run(ctx context.Context, opts Options) Report {
 		scope = filepath.Join(root, scope)
 	}
 	scope = filepath.Clean(scope)
-	if err := checkScope(root, scope); err != nil {
+	if err := checkScope(root, scope, singleFile); err != nil {
 		r.fail(err)
 		return r
 	}
@@ -244,9 +282,14 @@ func Run(ctx context.Context, opts Options) Report {
 		inputs[path], contents[path] = captured, captured.data
 	}
 	r.InputSHA256 = digest(profileInput.data, files, contents)
-	r.TypeVocabularyChecked = prof != nil
-	if len(docPaths) == 0 {
-		r.add(Finding{Code: "EMPTY_CORPUS", Severity: "error", File: r.Scope, Message: "validation scope contains no concept documents", Blocking: true})
+	r.TypeVocabularyChecked = len(knownTypes) > 0
+	if !r.TypeVocabularyChecked {
+		r.ChecksSkipped = append(r.ChecksSkipped, SkippedCheck{Check: "type_vocabulary", Reason: "profile_missing"})
+	}
+	if len(files) == 0 {
+		r.add(Finding{Code: "EMPTY_CORPUS", Severity: "error", File: r.Scope, Message: "validation scope contains no Markdown files", Blocking: true})
+	} else if prof != nil && opts.Mode != Documents && len(docPaths) == 0 {
+		r.add(Finding{Code: "EMPTY_CORPUS", Severity: "error", File: r.Scope, Message: "profile-backed graph validation requires at least one concept document", Blocking: true})
 	}
 	docErrors := false
 	for _, path := range files {
@@ -257,6 +300,22 @@ func Run(ctx context.Context, opts Options) Report {
 		var findings []validator.Finding
 		if docPaths[path] {
 			findings, err = validator.ValidateDocContent(path, contents[path], knownTypes)
+			if err == nil && prof != nil && len(opts.KnownTypes) > 0 {
+				// A caller vocabulary can narrow the canonical profile vocabulary,
+				// but cannot make a profile-unknown type valid.
+				extra, extraErr := validator.ValidateDocContent(path, contents[path], opts.KnownTypes)
+				err = extraErr
+				hasUnknownType := false
+				for _, finding := range findings {
+					hasUnknownType = hasUnknownType || finding.Code == "W3"
+				}
+				for _, finding := range extra {
+					if finding.Code == "W3" && !hasUnknownType {
+						finding.Message = "caller known_types restriction: " + finding.Message
+						findings = append(findings, finding)
+					}
+				}
+			}
 		} else if opts.Mode != Graph {
 			findings, err = validator.ValidateReservedContent(path, path, contents[path])
 		}
@@ -282,6 +341,9 @@ func Run(ctx context.Context, opts Options) Report {
 	} else {
 		r.ChecksCompleted = append(r.ChecksCompleted, "documents")
 	}
+	if r.TypeVocabularyChecked {
+		r.ChecksCompleted = append(r.ChecksCompleted, "type_vocabulary")
+	}
 	if opts.Mode != Documents && !docErrors {
 		idx := index.New(root, scanOpts, prof)
 		if err := idx.RebuildFromSnapshot(contents); err != nil {
@@ -294,14 +356,16 @@ func Run(ctx context.Context, opts Options) Report {
 		}
 		r.ChecksCompleted = append(r.ChecksCompleted, "inventory")
 		g := idx.Graph()
-		for _, inv := range prof.Invariants {
-			matched := 0
-			for _, node := range g.Nodes {
-				if inv.SourceType == "*" || inv.SourceType == node.Type {
-					matched++
+		if prof != nil {
+			for _, inv := range prof.Invariants {
+				matched := 0
+				for _, node := range g.Nodes {
+					if inv.SourceType == "*" || inv.SourceType == node.Type {
+						matched++
+					}
 				}
+				r.InvariantMatches = append(r.InvariantMatches, InvariantMatch{ID: inv.ID, SourceType: inv.SourceType, Matched: matched})
 			}
-			r.InvariantMatches = append(r.InvariantMatches, InvariantMatch{ID: inv.ID, SourceType: inv.SourceType, Matched: matched})
 		}
 		for _, f := range g.Integrity().Findings {
 			switch f.Check {
@@ -316,9 +380,13 @@ func Run(ctx context.Context, opts Options) Report {
 				return r
 			}
 		}
-		r.ChecksCompleted = append(r.ChecksCompleted, "dangling", "profile_violations", "invariants", "orphans", "superseded_deps")
+		if prof != nil {
+			r.ChecksCompleted = append(r.ChecksCompleted, "dangling", "profile_violations", "invariants", "orphans", "superseded_deps")
+		} else {
+			r.ChecksCompleted = append(r.ChecksCompleted, "dangling", "orphans")
+		}
 	}
-	if err := unchanged(ctx, root, scope, scanOpts, files, inputs, profilePath, profileInput, profileMissing); err != nil {
+	if err := unchanged(ctx, root, scope, scanOpts, files, inputs, profilePath, profileInput, profileMissing, singleFile); err != nil {
 		r.fail(err)
 		return r
 	}
@@ -331,17 +399,26 @@ func Run(ctx context.Context, opts Options) Report {
 	return r
 }
 
-func checkScope(root, scope string) error {
+func checkScope(root, scope string, singleFile bool) error {
 	rel, err := filepath.Rel(root, scope)
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return fmt.Errorf("validation path must be inside the working directory")
 	}
 	current := root
 	for _, part := range strings.Split(rel, string(filepath.Separator)) {
+		if part == ".git" || part == ".hg" || part == ".svn" {
+			return fmt.Errorf("validation path must not select VCS internals: %s", scope)
+		}
 		current = filepath.Join(current, part)
 		info, err := os.Lstat(current)
 		if err != nil {
 			return err
+		}
+		if singleFile && current == scope {
+			if filepath.Ext(current) != ".md" || !info.Mode().IsRegular() {
+				return fmt.Errorf("file_path must select a regular Markdown file: %s", current)
+			}
+			return nil
 		}
 		if !info.IsDir() || info.Mode()&fs.ModeSymlink != 0 {
 			return fmt.Errorf("validation path must contain only real directories: %s", current)
@@ -417,14 +494,14 @@ func unchangedProfile(path string, original input, missing bool) error {
 	return nil
 }
 
-func unchanged(ctx context.Context, root, scope string, opts scanner.ScanOptions, files []string, original map[string]input, profilePath string, profileInput input, profileMissing bool) error {
+func unchanged(ctx context.Context, root, scope string, opts scanner.ScanOptions, files []string, original map[string]input, profilePath string, profileInput input, profileMissing, singleFile bool) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
 	if err := unchangedProfile(profilePath, profileInput, profileMissing); err != nil {
 		return err
 	}
-	if err := checkScope(root, scope); err != nil {
+	if err := checkScope(root, scope, singleFile); err != nil {
 		return err
 	}
 	current, _, err := inventory(root, scope, opts)

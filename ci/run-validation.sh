@@ -91,6 +91,10 @@ case "${OKF_ENABLE_HIDDEN-false}" in
   true|false) ;;
   *) fail 'enable-hidden must be true or false' ;;
 esac
+case "${OKF_REQUIRE_PROFILE-true}" in
+  true|false) ;;
+  *) fail 'require-profile must be true or false' ;;
+esac
 
 working_dir=$(cd -- "$workspace" 2>/dev/null && cd -- "${OKF_WORKING_DIRECTORY-.}" 2>/dev/null && pwd -P) || fail 'working directory is unavailable'
 within "$working_dir" "$workspace" || fail 'working directory must stay inside the caller workspace'
@@ -144,6 +148,7 @@ fi
 
 args=("$mode_flag" --path "${OKF_PATH-.}" --format json --timeout "${OKF_TIMEOUT-30s}")
 [[ -z "${OKF_PROFILE:-}" ]] || args+=(--profile "$OKF_PROFILE")
+[[ "${OKF_REQUIRE_PROFILE-true}" != true ]] || args+=(--require-profile)
 [[ "${OKF_ENABLE_HIDDEN-false}" != true ]] || args+=(--enable-hidden)
 
 cd -- "$working_dir" 2>/dev/null || fail 'working directory became unavailable before validation'

@@ -3,14 +3,14 @@ type: Playbook
 title: Portable OKF Authoring Skill
 description: Install and maintain the portable okf-authoring skill for selective agent consumption, profile design and evolution, document representation, safe parallel updates, and distinct structural checks.
 tags: [okf, skill, authoring, consumption, parallel-work, assessment, references]
-timestamp: 2026-12-03T12:12:37Z
+timestamp: 2026-12-03T13:08:31Z
 ---
 
 # Portable OKF authoring skill
 
 The `skills/okf-authoring/` directory is a portable methodology package: `SKILL.md` teaches bounded **consumption** of indexed documentation for agent tasks, evidence-backed relationships, profiles, formatting, index/log maintenance, **parallel change convergence**, and distinct verification claims. `ASSESSMENT.md` assesses formatting/structure, retrieval method and applicable profile rules, **not substantive content correctness**. No QA companion or additional governance is introduced.
 
-When authoring a structured corpus, establish a version-controlled `.okf-profile.yaml` at the scan root, including during documentation-only project bootstrap. Define the document-role vocabulary, derive heading-based relationships from accepted content, and encode accepted cardinality obligations. Extend the existing profile when the model evolves; ordinary edits that fit the profile do not need to change it. OKF format conformance alone does not require a profile. Concept declarations alone do not establish enforcement. A binary supporting the complete CLI interface enforces canonical types and graph rules through `--validate`; MCP document and graph tools remain separate. Verify the installed executable before relying on CLI behavior.
+When authoring a structured corpus, establish a version-controlled `.okf-profile.yaml` at the scan root, including during documentation-only bootstrap. Define document roles, derive heading-based relationships from accepted content and encode accepted cardinality obligations. Extend the existing profile as the model evolves. Ordinary format checks do not require a profile, but passing them does not establish graph obligations. A capable CLI uses `--validate --require-profile`, and current MCP uses `validate_doc(type="all", require_profile=true)`, to require canonical type and graph enforcement. Inspect the installed capabilities before relying on that behavior.
 
 ## Use for independent and parallel work
 
@@ -48,7 +48,7 @@ Edit the maintained sources first, then update the packaged snapshots with only 
 
 Native `SKILL.md` metadata is intentionally not OKF content frontmatter. Single-file document validation reports E2 for its missing `type`, even though it is valid harness metadata. MCP indexing and older CLI versions can omit these files. Complete `--validate` and focused `--validate-docs` now inventory every selected Markdown file before parsing, so select the actual OKF corpus rather than adding artificial document types to native assets. The included pre-commit hook invokes complete `--validate`; configure its scope and profile before enabling it.
 
-Inspect the installed binary's `--help` for `--validate-docs`, `--validate-profile` and `--validate-graph` before interpreting `--validate` as the complete gate. Narrow modes make their selected checks explicit; document-only validation without a discovered profile reports `type_vocabulary_checked: false`. Check `complete`, `checks_completed`, scope and the exit status, not only the existence of a report. See [CI Documentation Validation](/docs/ci-validation.md) for migration and failure behavior.
+Inspect the installed binary's `--help` and MCP tool schema before using the complete checker. Current `--validate` and `validate_doc(type="all")` run every applicable check; add `--require-profile` or `require_profile=true` when profile enforcement is mandatory. Profile-free checks disclose skipped rules and unchecked vocabulary. Inspect `complete`, `checks_completed`, `checks_skipped`, profile state and the exit/tool error status. See [CI Documentation Validation](/docs/ci-validation.md) for migration and failure behavior.
 
 The skill separately requires index-link inventory completeness and current-date log entries, which CLI success alone does not prove. Nested bundle ownership, timestamps and native asset classification require artifact inspection and repository conventions. Complete validation combines document and profile graph checks, but neither establishes content truth.
 

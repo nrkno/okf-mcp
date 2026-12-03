@@ -57,7 +57,7 @@ func TestInputConsistency(t *testing.T) {
 			case "profile appeared":
 				prof, missing = input{}, true
 			}
-			err = unchanged(context.Background(), root, root, scanner.ScanOptions{RequireRegular: true}, []string{"doc.md"}, map[string]input{"doc.md": doc}, profilePath, prof, missing)
+			err = unchanged(context.Background(), root, root, scanner.ScanOptions{RequireRegular: true}, []string{"doc.md"}, map[string]input{"doc.md": doc}, profilePath, prof, missing, false)
 			if mutation == "unchanged" && err != nil {
 				t.Fatalf("unchanged inputs: %v", err)
 			}
