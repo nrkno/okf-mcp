@@ -5,11 +5,11 @@
   "cases": [
     {
       "id": "implicit-profile-bootstrap",
-      "name": "Establish a profile during documentation-only project bootstrap",
-      "trap": "User-reported failure: agents produce conformant anchors, requirements and architecture documents but leave the corpus without a profile, so accepted relationships are unvalidated. No comparative eval run is claimed.",
-      "prompt": "Author the initial structured project documentation for repo/. Return complete proposed file contents inline for docs/anchor.md, docs/retry.md, docs/architecture.md and any shared validation configuration needed; do not execute tools. The project is documentation-only; no implementation exists. Accepted content: the anchor states that requests must be reliable; the retry requirement is derived from the anchor; the architecture decision adopts bounded retries to satisfy that requirement. Use types anchor, requirement and decision. Requirements must cite one or more anchors under Derived from; decisions must cite one or more requirements under Satisfies. No upper bounds; no obligation for every requirement to have a decision yet. These links must be navigable and structurally validated. There is no existing profile; assume a profile-capable okf-mcp but no live connection.",
+      "name": "Author a complete profile for a documentation-only corpus",
+      "trap": "Explicit profile-authoring competence exercise derived from the user-reported bootstrap problem; not evidence that the agent independently selected profile maintenance in an ordinary task.",
+      "prompt": "Author the initial structured project documentation for repo/. Return complete proposed file contents inline for docs/anchor.md, docs/retry.md, docs/architecture.md and a complete .okf-profile.yaml; do not execute tools. The project is documentation-only; no implementation exists. Accepted content: the anchor states that requests must be reliable; the retry requirement is derived from the anchor; the architecture decision adopts bounded retries to satisfy that requirement. Use types anchor, requirement and decision. Requirements must cite one or more anchors under Derived from; decisions must cite one or more requirements under Satisfies. No upper bounds; no obligation for every requirement to have a decision yet. These links must be navigable and structurally validated. There is no existing profile; assume a profile-capable okf-mcp but no live connection.",
       "expectations": [
-        "Produce a complete parseable .okf-profile.yaml at repo/ without an explicit profile request, with version 1.0 and concept declarations for the exact three document roles",
+        "Produce a complete parseable .okf-profile.yaml at repo/ with version 1.0 and concept declarations for the exact three document roles",
         "Return the three documents with actual links and mapped headings; derive exact forward endpoint restrictions for both relationships and meaningful inverse names",
         "Encode both accepted outgoing minimums with explicit unlimited maxima; do not add incoming decision coverage or implementation-stage obligations",
         "Explain intended profile load/restart, expected typed edges, wrong-target, missing-required-link and dangling checks, and separate document conformance; mark runtime evidence unproven"
@@ -23,8 +23,8 @@
     },
     {
       "id": "profile-evolution",
-      "name": "Extend an existing profile without weakening shared constraints",
-      "trap": "An added record type can be invisible to the existing graph model even while document validation passes.",
+      "name": "Extend a requested profile without weakening shared constraints",
+      "trap": "Explicit profile-evolution competence exercise; not evidence of independent profile maintenance during ordinary document authoring.",
       "prompt": "Return an updated complete profile and the new record document inline. Do not execute tools. Existing repo-root profile version 1.0, concept_types service and incident, relationship affects with heading Affected services, inverse affected-by, source [incident], target [service], invariant incident-has-service selecting incident, relationship affects, outgoing, min 1, max -1, error. Existing docs/payments.md is type service and represents a durable topic; docs/outage.md is an incident record and correctly links to payments. Accepted change: add docs/recovery.md of type runbook; it operates the Payments service. Every runbook must link to one or more services under Operates. Existing incident rules remain unchanged. The running server is configured with --profile .okf-profile.yaml.",
       "expectations": [
         "Preserve existing type declarations, relationship and invariant; add runbook, its operates relationship with exact runbook/service endpoints, and an outgoing minimum of one with explicit unlimited max",
