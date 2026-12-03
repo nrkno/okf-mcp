@@ -2,10 +2,10 @@
 // No application-owned parser, graph builder, serializer or UI is mocked.
 import assert from "node:assert/strict";
 import {spawnSync} from "node:child_process";
-import {mkdtemp, mkdir, rm, writeFile} from "node:fs/promises";
+import {mkdtemp, mkdir, readFile, rm, writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {dirname, join, resolve} from "node:path";
-import {pathToFileURL} from "node:url";
+import {fileURLToPath, pathToFileURL} from "node:url";
 import {chromium} from "playwright";
 
 assert(process.env.OKF_MCP_BIN, "Set OKF_MCP_BIN to the built okf-mcp executable");
@@ -24,14 +24,56 @@ async function file(root, path, content) {
   await writeFile(destination, content);
 }
 
-function render(root, format, args = []) {
-  const run = spawnSync(binary, ["--render", "--render-format", format, ...args], {
+function render(root, format, args = [], executable = binary) {
+  const run = spawnSync(executable, ["--render", "--render-format", format, ...args], {
     cwd: root, encoding: "utf8", timeout: 20_000, maxBuffer: 32 * 1024 * 1024,
   });
   assert.equal(run.error, undefined, String(run.error));
   assert.equal(run.status, 0, run.stderr);
   assert(run.stdout.length > 0, "CLI produced no artifact");
   return run.stdout;
+}
+
+async function buildWithScriptLineEndings(name, ending) {
+  const source = fileURLToPath(new URL("../../", import.meta.url));
+  const replace = {};
+  // Go overlays replace the actual go:embed inputs without changing checkout
+  // files. Exercise the normal compiler, CLI exporter and browser CSP together.
+  for (const asset of ["model.js", "app.js"]) {
+    const path = join(source, "internal/render/html", asset);
+    const lf = (await readFile(path, "utf8")).replace(/\r\n?/g, "\n");
+    assert(lf.includes("\n"), `${asset} must exercise converted line endings`);
+    const converted = join(work, name + "-" + asset);
+    await writeFile(converted, lf.replace(/\n/g, ending));
+    replace[path] = converted;
+  }
+  const overlay = join(work, name + "-overlay.json");
+  const executable = join(work, "okf-mcp-" + name + (process.platform === "win32" ? ".exe" : ""));
+  await writeFile(overlay, JSON.stringify({Replace: replace}));
+  const run = spawnSync("go", ["build", "-overlay=" + overlay, "-o", executable, "./cmd/okf-mcp"], {
+    cwd: source, encoding: "utf8", timeout: 120_000, maxBuffer: 4 * 1024 * 1024,
+  });
+  assert.equal(run.error, undefined, String(run.error));
+  assert.equal(run.status, 0, run.stderr);
+  return executable;
+}
+
+async function assertGroupSelection(key) {
+  const selected = page.locator("#nodes .graph-node.selected");
+  assert.deepEqual(await selected.evaluateAll(nodes => nodes.map(n => n.dataset.key)), key == null ? [] : [key]);
+  const id = key == null ? null : await selected.getAttribute("data-group");
+  const edges = await page.locator("#edges .graph-edge").evaluateAll(elements => elements.map(e => ({
+    source: e.dataset.source, target: e.dataset.target,
+    related: e.classList.contains("related"), muted: e.classList.contains("muted"),
+  })));
+  assert(edges.length > 0, "Selection regression must exercise relationship highlighting");
+  for (const edge of edges) {
+    const related = id != null && (edge.source === id || edge.target === id);
+    assert.equal(edge.related, related, "Relationship highlight followed a different group");
+    assert.equal(edge.muted, id != null && !related, "Relationship muting followed a different group");
+  }
+  if (key == null) assert.equal(await page.locator("#details .detail-title").count(), 0);
+  else assert.equal(await page.locator("#details .detail-title").textContent(), key);
 }
 
 async function makeCorpus() {
@@ -122,6 +164,50 @@ try {
   }
   console.log(`PASS Go/browser parity: ${parity.length} view and filter combinations`);
 
+  // Selection must follow the same semantic group when positional IDs shift.
+  await page.locator('#nodes .graph-node[data-key="decision"]').click();
+  await assertGroupSelection("decision");
+  const originalGroupID = await page.locator("#nodes .selected").getAttribute("data-group");
+  await page.locator(".filter-section").first().locator("summary").click();
+  await page.locator('#types input[value="anchor"]').uncheck();
+  await assertGroupSelection("decision");
+  assert.notEqual(await page.locator("#nodes .selected").getAttribute("data-group"), originalGroupID);
+  await page.locator("#search").fill("Concept 04");
+  await assertGroupSelection("decision");
+  assert.equal(await page.locator("#details .record").count(), 5, "Selected group retained stale members");
+  await page.locator("#search").fill("");
+  assert.equal(await page.locator("#details .record").count(), 15);
+  await page.locator('#types input[value="decision"]').uncheck();
+  await assertGroupSelection(null);
+  await page.locator('#types input[value="decision"]').check();
+  await assertGroupSelection(null);
+  await page.locator('#nodes .graph-node[data-key="decision"]').click();
+  await page.locator("#view").selectOption("bundles");
+  await assertGroupSelection(null);
+  await page.locator("#reset").click();
+  await page.locator(".filter-section").first().locator("summary").click();
+  console.log("PASS group selection survives ID changes and clears before removed-group highlights");
+
+  // Activating a list item must retain the actual focused button, so Tab can
+  // continue from it. Details links deliberately transfer to the new action.
+  const firstConcept = page.locator("#concepts .concept-button").first();
+  const firstHandle = await firstConcept.elementHandle();
+  await firstConcept.focus();
+  await page.keyboard.press("Enter");
+  assert(await firstHandle.evaluate(el => el.isConnected && document.activeElement === el), "Concept activation destroyed keyboard focus");
+  assert.equal(await firstConcept.getAttribute("aria-pressed"), "true");
+  await page.keyboard.press("Tab");
+  assert(await page.locator("#concepts .concept-button").nth(1).evaluate(el => document.activeElement === el));
+  await page.keyboard.press("Enter");
+  assert.equal(await page.locator("#details .detail-title").textContent(), "Concept 001");
+  assert.equal(await firstConcept.getAttribute("aria-pressed"), "false");
+  const relatedConcept = page.locator("#details .record button").first();
+  await relatedConcept.focus();
+  await page.keyboard.press("Enter");
+  assert(await page.locator("#details").getByRole("button", {name: "Focus here", exact: true}).evaluate(el => document.activeElement === el));
+  await page.locator("#reset").click();
+  console.log("PASS concept keyboard focus continuity, Tab navigation and details-link focus transfer");
+
   // Search and detail labels are literal text, even when the original contains
   // HTML, Markdown, mathematics, icon syntax or control characters.
   await page.locator("#search").fill("</script>");
@@ -150,9 +236,12 @@ try {
   await page.locator("#reset").click();
   await page.locator('#nodes .graph-node[data-key="anchor"]').focus();
   await page.keyboard.press("Enter");
-  await page.locator("#details").getByRole("button", {name: "Show these concepts", exact: true}).click();
+  assert(await page.locator('#nodes .graph-node[data-key="anchor"]').evaluate(el => document.activeElement === el));
+  await page.locator("#details").getByRole("button", {name: "Show these concepts", exact: true}).focus();
+  await page.keyboard.press("Enter");
   assert.equal(await page.locator("#concepts .concept-button").count(), 15);
   assert.equal(await page.locator("#nodes .graph-node").count(), 15);
+  assert(await page.locator("#concepts .concept-button").first().evaluate(el => document.activeElement === el));
   await page.getByRole("button", {name: "Clear group", exact: true}).click();
   assert.equal(await page.locator("#concepts .concept-button").count(), 105);
   await page.locator("#reset").click();
@@ -217,6 +306,23 @@ try {
   await page.locator("#view").selectOption("focused");
   assert.match(await page.locator("#empty-reason").textContent(), /Choose a focus/);
   console.log("PASS CLI-bounded export, empty graph and profile-free controls");
+
+  // A converted source checkout must produce a working artifact under the
+  // same restrictive CSP, including HTML's normalization of bare CR as well.
+  for (const [name, ending] of [["CRLF", "\r\n"], ["CR", "\r"]]) {
+    const convertedBinary = await buildWithScriptLineEndings(name, ending);
+    const convertedHTML = render(corpus, "html", [], convertedBinary);
+    const convertedFile = join(work, name + ".html");
+    await writeFile(convertedFile, convertedHTML);
+    await page.goto(pathToFileURL(convertedFile).href);
+    await page.locator("#nodes .graph-node").first().waitFor({timeout: 5000});
+    assert.equal(await page.locator("#concepts .concept-button").count(), 105);
+    await page.locator("#search").fill("Concept 001");
+    assert.equal(await page.locator("#concepts .concept-button").count(), 1);
+    assert(convertedHTML === html, `${name} build changed the normalized artifact or CSP`);
+    assert.deepEqual(errors, [], `${name} artifact emitted a script/CSP error`);
+    console.log(`PASS ${name} source build: actual CLI artifact executes offline with unchanged restrictive CSP`);
+  }
 
   // Also exercise the repository's actual docs artifact when the caller supplies
   // the repository root; this uses exactly the same compiled executable.

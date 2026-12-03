@@ -42,7 +42,10 @@ func renderHTML(ctx context.Context, d document) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("encode HTML graph: %w", err)
 	}
-	script := htmlModel + "\n" + htmlApp
+	// HTML normalizes CRLF and bare CR before evaluating inline scripts. Hash
+	// and embed that same LF source even when checkout conversion changed it.
+	lineEndings := strings.NewReplacer("\r\n", "\n", "\r", "\n")
+	script := lineEndings.Replace(htmlModel) + "\n" + lineEndings.Replace(htmlApp)
 	hash := sha256.Sum256([]byte(script))
 	csp := "default-src 'none'; script-src 'sha256-" + base64.StdEncoding.EncodeToString(hash[:]) + "'; style-src 'unsafe-inline'; img-src 'none'; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'"
 	// Replacer never reprocesses replacement text. Authored data remains only

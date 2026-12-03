@@ -18,7 +18,10 @@ OKF_MCP_BIN=/tmp/okf-mcp npm test
 
 Use `npx playwright install --with-deps chromium` when the test host also needs
 browser system dependencies. `OKF_BROWSER_EXECUTABLE` optionally selects an
-existing compatible Chromium executable. `OKF_REPO_ROOT` adds a smoke check of
+existing compatible Chromium executable. Keep the Go toolchain on `PATH`: the
+suite also builds temporary variants with CRLF and bare-CR JavaScript assets
+using Go build overlays, without modifying the checkout. `OKF_REPO_ROOT` adds a
+smoke check of
 the repository's own `docs/` artifact. `OKF_BROWSER_ARTIFACT_DIR` retains
 screenshots for inspection; generated fixture files are otherwise removed even
 after failure.
@@ -33,6 +36,12 @@ and 8 dangling references. The assertions cover:
 - Literal hostile metadata, type colors, no injected elements or dialogs,
   no script/CSP errors and no outbound requests.
 - CLI selection boundaries, empty graphs and absent-profile controls.
+- Stable group selection and relationship highlighting after earlier groups or
+  the selected group are filtered out, plus current filtered membership.
+- Focus continuity after Enter, continued Tab navigation, details navigation
+  and keyboard group drill-down.
+- Actual CLI artifacts compiled with CRLF and bare-CR embedded scripts execute
+  under the unchanged restrictive CSP and match the LF artifact exactly.
 
 The Test workflow executes this suite and retains screenshots for seven days.
 It also runs focused native-path regressions on Windows. Neither suite is a

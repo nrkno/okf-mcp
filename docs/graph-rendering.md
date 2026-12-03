@@ -3,7 +3,7 @@ type: Playbook
 title: Documentation Graph Rendering
 description: Explore documentation graphs with selectable views, filters and an offline HTML explorer, or export Mermaid, plain text, Graphviz DOT and versioned JSON with explicit provenance and omissions.
 tags: [graph, rendering, mermaid, graphviz, html, cli, export, documentation]
-timestamp: 2026-12-03T16:22:40Z
+timestamp: 2026-12-03T17:02:49Z
 ---
 
 # Documentation Graph Rendering
@@ -94,15 +94,15 @@ okf-mcp --render --path docs --render-format html > okf-graph.html
 
 The initial overview aggregates concepts by type, unless the CLI selected another view. Search matches literal text across titles, paths, descriptions, tags, types and bundles, narrowing both the graph and concept list. Type and relationship checkboxes can select all, none or individual values. The semantic view is unavailable when no profile was loaded.
 
-Select a group to see its member concepts, then use **Show these concepts** to inspect that group in detail. **Clear group** removes that restriction. Select a concept to read its metadata and every incident authored relationship embedded in the file, with source heading and body line. Those details intentionally include records hidden by current display filters, and each record retains its original direction.
+Select a group to see its member concepts, then use **Show these concepts** to inspect that group in detail. **Clear group** removes that restriction. Select a concept to read its metadata and every incident authored relationship embedded in the file, with source heading and body line. Those details intentionally include records hidden by current display filters, and each record retains its original direction. A selected group stays selected while filters change its membership or position; removing that group or changing views clears its selection. Relationship highlights always follow the current selection.
 
-**Focus here** opens the selected concept's neighborhood, clears the search and group restriction, restores all embedded concept types, and retains relationship filters. It starts at a depth of at least `1`; the depth control also permits `0`, and **Expand one hop** increases it up to `20`. Pan by dragging the canvas, zoom by scrolling or using the buttons, and use **Fit graph** to bring the current layout into view. **Reset view** restores the CLI's initial view, focus and depth over all embedded records. The concept list and details remain readable without enlarging the diagram's labels.
+**Focus here** opens the selected concept's neighborhood, clears the search and group restriction, restores all embedded concept types, and retains relationship filters. It starts at a depth of at least `1`; the depth control also permits `0`, and **Expand one hop** increases it up to `20`. Pan by dragging the canvas, zoom by scrolling or using the buttons, and use **Fit graph** to bring the current layout into view. **Reset view** restores the CLI's initial view, focus and depth over all embedded records. The concept list and details remain readable without enlarging the diagram's labels. Activating a concept with the keyboard keeps focus on its list button, so Tab continues to the next concept. Following a link in the details panel moves focus to the new inspection action; group drill-down moves it to the resulting concept list.
 
 The HTML drawing uses one curve per ordered pair of display groups to reduce crossings. Its count includes all corresponding authored occurrences; hovering shows the relationship types and their multiplicities, while concept details retain each record. Type colors and labels distinguish groups, fully untyped curves are dashed, and dangling-source indicators identify sources listed in the separate diagnostics. Dangling targets are never invented concepts.
 
 CLI filters determine which concepts and edges are embedded in the file. Browser controls can narrow that dataset further but cannot recover facts excluded by the CLI. Generate another file with broader CLI options when needed. The file still contains metadata for embedded concepts hidden by the current browser view, including descriptions and tags; interactive filtering is not redaction. Review the exported dataset before sharing the HTML.
 
-The explorer requires JavaScript, uses no CDN, and makes no network requests to load graph data or libraries. Authored labels and metadata are treated as text. Exporting does not open a browser, start a server, change documentation or validate graph rules.
+The explorer requires JavaScript, uses no CDN, and makes no network requests to load graph data or libraries. Authored labels and metadata are treated as text. The exporter normalizes embedded JavaScript line endings before hashing and embedding the script, so LF and CRLF source checkouts produce the same executable content under the restrictive Content Security Policy. Exporting does not open a browser, start a server, change documentation or validate graph rules.
 
 ## Scope and profile selection
 

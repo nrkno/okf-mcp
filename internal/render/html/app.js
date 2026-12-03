@@ -66,7 +66,7 @@
     syncControls(); update();
   }
   function selectConcept(path) {
-    selected = path; selectedGroup = null; renderList(); renderDetails(); highlight();
+    selected = path; selectedGroup = null; syncListSelection(); renderDetails(); highlight();
   }
   function drill(group) {
     Object.assign(state, {mode: "full", focus: "", query: "", members: [...group.members]});
@@ -74,6 +74,9 @@
   }
   function update() {
     projection = OKFGraph.project(data, state, danglingTypes);
+    // Projection IDs are positional and can be reassigned when filters change.
+    // Reconcile semantic selection before either the graph or details use it.
+    if (selectedGroup && !currentGroup()) selectedGroup = null;
     $("focus-controls").hidden = state.mode !== "focused";
     $("expand").disabled = !state.focus || state.depth >= 20;
     $("view-title").textContent = modeNames[state.mode];
@@ -102,11 +105,23 @@
     $("concept-count").textContent = String(projection.nodes.length); $("concepts").replaceChildren();
     for (const n of projection.nodes) {
       const b = button("", () => selectConcept(n.file_path), "concept-button" + (selected === n.file_path ? " selected" : ""));
+      b.dataset.path = n.file_path;
       b.setAttribute("aria-pressed", String(selected === n.file_path));
       b.append(el("strong", n.title || n.file_path), el("span", n.type + " · " + n.file_path));
       $("concepts").append(b);
     }
     if (!projection.nodes.length) $("concepts").append(el("p", "No concepts match the current view.", "hint"));
+  }
+  function syncListSelection() {
+    // Selection changes no membership; keep buttons intact for keyboard focus.
+    for (const b of $("concepts").querySelectorAll(".concept-button")) {
+      const active = b.dataset.path === selected;
+      b.classList.toggle("selected", active); b.setAttribute("aria-pressed", String(active));
+    }
+  }
+  function currentGroup() {
+    return selectedGroup && selectedGroup.mode === projection.mode
+      ? projection.groups.find(g => g.key === selectedGroup.key) : null;
   }
   function positions() {
     const groups = projection.groups, map = new Map();
@@ -173,7 +188,7 @@
       const p = layout.get(g.id), aggregated = state.mode === "overview" || state.mode === "bundles";
       const group = sv("g", {class: "graph-node", transform: `translate(${p.x - p.w / 2},${p.y - p.h / 2})`, tabindex: "0", role: "button", "data-group": g.id, "data-key": g.key, "aria-label": text(g.label + (aggregated ? ", " + g.members.length + " concepts" : ", " + g.members[0]))});
       const activate = () => {
-        if (aggregated) { selectedGroup = g; selected = ""; renderList(); renderDetails(); highlight(); }
+        if (aggregated) { selectedGroup = {mode: projection.mode, key: g.key}; selected = ""; syncListSelection(); renderDetails(); highlight(); }
         else selectConcept(g.members[0]);
       };
       group.addEventListener("click", activate);
@@ -188,8 +203,8 @@
     highlight();
   }
   function highlight() {
-    const active = new Set();
-    for (const g of projection.groups) if ((selected && g.members.includes(selected)) || (selectedGroup && g.id === selectedGroup.id)) active.add(g.id);
+    const active = new Set(), group = currentGroup();
+    for (const g of projection.groups) if ((selected && g.members.includes(selected)) || g === group) active.add(g.id);
     for (const g of $("nodes").children) g.classList.toggle("selected", active.has(g.dataset.group));
     for (const e of $("edges").children) {
       const related = active.has(e.dataset.source) || active.has(e.dataset.target);
@@ -197,10 +212,15 @@
     }
   }
   function renderDetails() {
-    const target = $("details"); target.replaceChildren();
-    if (selectedGroup) {
-      const group = projection.groups.find(g => g.id === selectedGroup.id && g.key === selectedGroup.key);
-      if (!group) {selectedGroup = null; renderDetails(); return;}
+    const target = $("details"), restoreFocus = target.contains(document.activeElement);
+    target.replaceChildren(); populateDetails(target);
+    // Following a details link replaces its button. Continue at the new
+    // inspection action, or at the concept list after drilling into a group.
+    if (restoreFocus) (target.querySelector("button") || $("concepts").querySelector(".concept-button") || $("view")).focus();
+  }
+  function populateDetails(target) {
+    const group = currentGroup();
+    if (group) {
       target.append(el("h3", group.label, "detail-title"), el("p", `${group.members.length} concepts in this display group. This is an aggregate, not an additional OKF concept.`, "hint"));
       const actions = el("div", null, "detail-actions"); actions.append(button("Show these concepts", () => drill(group), "primary")); target.append(actions);
       const list = el("ul", null, "record-list");
@@ -270,7 +290,7 @@
   for (const n of data.nodes) { const o = el("option", (n.title || n.file_path) + " · " + n.file_path); o.value = n.file_path; $("focus").append(o); }
   for (const id of ["reset", "empty-reset"]) $(id).addEventListener("click", reset);
   $("view").addEventListener("change", () => {state.mode = $("view").value; selectedGroup = null; if (state.mode === "focused" && selected) state.focus = selected; syncControls(); update();});
-  $("search").addEventListener("input", () => {state.query = $("search").value; selectedGroup = null; update();});
+  $("search").addEventListener("input", () => {state.query = $("search").value; update();});
   $("focus").addEventListener("change", () => {state.focus = $("focus").value; selected = state.focus; selectedGroup = null; update();});
   $("depth").addEventListener("change", () => {state.depth = Math.max(0, Math.min(20, Math.trunc(Number($("depth").value) || 0))); syncControls(); update();});
   $("expand").addEventListener("click", () => {state.depth = Math.min(20, state.depth + 1); syncControls(); update();});

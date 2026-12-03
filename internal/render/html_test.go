@@ -62,17 +62,37 @@ func TestHTMLPreservesLiteralMetadataAndConfinesExecution(t *testing.T) {
 			t.Fatalf("HTML includes unsafe executable or external content: %q", forbidden)
 		}
 	}
+	for _, required := range []string{"default-src 'none'", "connect-src 'none'", "form-action 'none'", "base-uri 'none'"} {
+		if !bytes.Contains(data, []byte(required)) {
+			t.Fatalf("missing restrictive CSP: %s", required)
+		}
+	}
+}
+
+func TestHTMLScriptCSPUsesBrowserLineEndings(t *testing.T) {
+	t.Parallel()
+	data, err := render.Render(t.Context(), viewFixture(t), render.Options{Format: "html", ProfileLoaded: true})
+	if err != nil {
+		t.Fatal(err)
+	}
 	_, script, found := strings.Cut(string(data), "<script>")
 	if !found {
 		t.Fatal("missing explorer program")
 	}
-	script, _, _ = strings.Cut(script, "</script>")
-	hash := sha256.Sum256([]byte(script))
+	script, _, found = strings.Cut(script, "</script>")
+	if !found {
+		t.Fatal("explorer program is not closed")
+	}
+	// Browsers normalize line endings before checking inline-script hashes.
+	// This also exercises CRLF assets when built from a converted checkout.
+	parsedScript := strings.ReplaceAll(strings.ReplaceAll(script, "\r\n", "\n"), "\r", "\n")
+	hash := sha256.Sum256([]byte(parsedScript))
 	policyHash := "script-src 'sha256-" + base64.StdEncoding.EncodeToString(hash[:]) + "'"
-	for _, required := range []string{policyHash, "default-src 'none'", "connect-src 'none'", "form-action 'none'", "base-uri 'none'"} {
-		if !bytes.Contains(data, []byte(required)) {
-			t.Fatalf("missing restrictive or exact script CSP: %s", required)
-		}
+	if !bytes.Contains(data, []byte(policyHash)) {
+		t.Fatal("CSP does not authorize the script after HTML line-ending normalization")
+	}
+	if strings.ContainsRune(script, '\r') {
+		t.Fatal("exported executable script contains unnormalized carriage returns")
 	}
 }
 
