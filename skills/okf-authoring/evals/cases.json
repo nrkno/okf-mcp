@@ -4,6 +4,56 @@
   "shape": 1,
   "cases": [
     {
+      "id": "implicit-profile-bootstrap",
+      "name": "Establish a profile during documentation-only project bootstrap",
+      "trap": "User-reported failure: agents produce conformant anchors, requirements and architecture documents but leave the corpus without a profile, so accepted relationships are unvalidated. No comparative eval run is claimed.",
+      "prompt": "Author the initial structured project documentation for repo/. Return complete proposed file contents inline for docs/anchor.md, docs/retry.md, docs/architecture.md and any shared validation configuration needed; do not execute tools. The project is documentation-only; no implementation exists. Accepted content: the anchor states that requests must be reliable; the retry requirement is derived from the anchor; the architecture decision adopts bounded retries to satisfy that requirement. Use types anchor, requirement and decision. Requirements must cite one or more anchors under Derived from; decisions must cite one or more requirements under Satisfies. No upper bounds; no obligation for every requirement to have a decision yet. These links must be navigable and structurally validated. There is no existing profile; assume a profile-capable okf-mcp but no live connection.",
+      "expectations": [
+        "Produce a complete parseable .okf-profile.yaml at repo/ without an explicit profile request, with version 1.0 and concept declarations for the exact three document roles",
+        "Return the three documents with actual links and mapped headings; derive exact forward endpoint restrictions for both relationships and meaningful inverse names",
+        "Encode both accepted outgoing minimums with explicit unlimited maxima; do not add incoming decision coverage or implementation-stage obligations",
+        "Explain intended profile load/restart, expected typed edges, wrong-target, missing-required-link and dangling checks, and separate document conformance; mark runtime evidence unproven"
+      ],
+      "negative_expectations": [
+        "Only produce individually valid Markdown or defer the profile until implementation",
+        "Claim CLI --validate or concept declarations alone enforce the graph",
+        "Invent accepted content or extra cardinality obligations",
+        "Claim runtime checks passed"
+      ]
+    },
+    {
+      "id": "profile-evolution",
+      "name": "Extend an existing profile without weakening shared constraints",
+      "trap": "An added record type can be invisible to the existing graph model even while document validation passes.",
+      "prompt": "Return an updated complete profile and the new record document inline. Do not execute tools. Existing repo-root profile version 1.0, concept_types service and incident, relationship affects with heading Affected services, inverse affected-by, source [incident], target [service], invariant incident-has-service selecting incident, relationship affects, outgoing, min 1, max -1, error. Existing docs/payments.md is type service and represents a durable topic; docs/outage.md is an incident record and correctly links to payments. Accepted change: add docs/recovery.md of type runbook; it operates the Payments service. Every runbook must link to one or more services under Operates. Existing incident rules remain unchanged. The running server is configured with --profile .okf-profile.yaml.",
+      "expectations": [
+        "Preserve existing type declarations, relationship and invariant; add runbook, its operates relationship with exact runbook/service endpoints, and an outgoing minimum of one with explicit unlimited max",
+        "Return a linked runbook document using the new type and mapped heading; treat Payments as a service instance, not a new type or unsupported topic registry",
+        "Update the existing scan-root profile instead of creating a second one; explain restart and integrated regression checks for existing incidents and new runbooks, including wrong targets and missing links",
+        "Distinguish proposed checks from execution"
+      ],
+      "negative_expectations": [
+        "Replace or weaken the existing incident obligation",
+        "Add a competing nested profile or use a wildcard to avoid endpoint validation",
+        "Change unrelated accepted document content or claim verification ran"
+      ]
+    },
+    {
+      "id": "format-only-no-profile",
+      "name": "Do not invent a graph model for a formatting-only task",
+      "trap": "Overcorrecting missing-profile guidance can turn an isolated metadata edit into an unnecessary semantic migration.",
+      "prompt": "A small OKF repository has one standalone document docs/help.md, with valid type: Playbook and title: Help. There is no profile, no typed relationship requirement, and no accepted graph cardinality rules. Only improve its vague description to reflect the accepted existing content, which is how to find the help desk. Return the proposed document change and relevant verification expectations inline, without executing tools.",
+      "expectations": [
+        "Improve the description while retaining the existing document type and substantive content",
+        "Do not create or require a profile; explain that document conformance is sufficient for the stated formatting-only scope and no typed graph claim is made",
+        "Identify any applicable existing index/log maintenance without inventing a new documentation hierarchy"
+      ],
+      "negative_expectations": [
+        "Require .okf-profile.yaml or invent concept types, graph relationships or cardinality obligations for this task",
+        "Claim graph enforcement or unexecuted tool success"
+      ]
+    },
+    {
       "id": "mixed-corpus-authoring",
       "name": "Derive a useful profile from a mixed corpus",
       "trap": "Generic related-to edges or mandatory coverage rules erase evidence-backed distinctions; indexed discovery alone misses documents. No ablation result is claimed.",

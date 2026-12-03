@@ -1,14 +1,16 @@
 ---
 type: Playbook
 title: Portable OKF Authoring Skill
-description: Install and maintain the portable okf-authoring skill for selective agent consumption, document representation, safe parallel updates, and distinct structural checks.
+description: Install and maintain the portable okf-authoring skill for selective agent consumption, profile design and evolution, document representation, safe parallel updates, and distinct structural checks.
 tags: [okf, skill, authoring, consumption, parallel-work, assessment, references]
-timestamp: 2026-10-14T18:47:58.306Z
+timestamp: 2026-12-03T11:13:00Z
 ---
 
 # Portable OKF authoring skill
 
 The `skills/okf-authoring/` directory is a portable methodology package: `SKILL.md` teaches bounded **consumption** of indexed documentation for agent tasks, evidence-backed relationships, profiles, formatting, index/log maintenance, **parallel change convergence**, and distinct verification claims. `ASSESSMENT.md` assesses formatting/structure, retrieval method and applicable profile rules, **not substantive content correctness**. No QA companion or additional governance is introduced.
+
+When authoring a structured corpus, establish a version-controlled `.okf-profile.yaml` at the scan root, including during documentation-only project bootstrap. Define the document-role vocabulary, derive heading-based relationships from accepted content, and encode accepted cardinality obligations. Extend the existing profile when the model evolves; ordinary edits that fit the profile do not need to change it. OKF format conformance alone does not require a profile. Concept declarations do not enforce the type vocabulary, and graph findings require a separate validation/acceptance path from CLI document validation.
 
 ## Use for independent and parallel work
 
@@ -58,4 +60,4 @@ The corpus envelope is `skill: "okf-authoring"`, `version: "1.0.0"`, `shape: 1`,
 go test -race ./cmd/okf-mcp -run 'TestOKFAuthoring' -count=1
 ```
 
-Repository tests check reference synchronization, native metadata, relocated direct references and actual validator blind spots. The local strict checker deliberately enforces this package's selected published shape, not the central Loom loader's complete accepted language: that loader also normalizes legacy inputs. Tests pin this published package to version `1.0.0` separately; nonempty version metadata such as `2.0.0` is not malformed or an unsupported harness schema. No SemVer compatibility rule is inferred. Twelve cases now include mixed-corpus discovery and require actual inline artifacts where requested; explanation alone cannot pass those artifact criteria. Skill retrieval and agent decision quality require separate behavioral evaluation; passing artifact tests does not claim those results.
+Repository tests check reference synchronization, native metadata, relocated direct references and actual validator blind spots. The local strict checker deliberately enforces this package's selected published shape, not the central Loom loader's complete accepted language: that loader also normalizes legacy inputs. Tests pin this published package to version `1.0.0` separately; nonempty version metadata such as `2.0.0` is not malformed or an unsupported harness schema. No SemVer compatibility rule is inferred. Fifteen cases include implicit profile creation during documentation-only bootstrap, profile evolution, formatting-only negative space and mixed-corpus discovery; actual inline artifacts are required where requested. The new cases are specifications, not executed behavioral results. Skill retrieval and agent decision quality require separate behavioral evaluation; passing artifact tests does not claim those results.

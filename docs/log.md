@@ -3,10 +3,14 @@ type: Log
 title: Documentation Change Log
 description: Chronological record of changes to the docs/ bundle for plattform-okf-mcp.
 tags: [changelog, log, okf, multi-bundle]
-timestamp: 2026-10-14T18:48:05.121Z
+timestamp: 2026-12-03T11:13:00Z
 ---
 
 # Directory Update Log
+
+## 2026-12-03
+
+**Update**: [Portable OKF Authoring Skill](/docs/okf-authoring.md), `skills/okf-authoring/SKILL.md`, `skills/okf-authoring/ASSESSMENT.md`, `skills/okf-authoring/evals/cases.json`, `cmd/okf-mcp/skill_authoring_test.go` — Teach proactive profile creation during documentation-only project bootstrap, profile evolution, concept types versus topics and records, maintenance of accepted relationships and invariants, and distinct enforcement checks. Add three behavioral eval specifications; preserve the existing server schema and formatting-only scope. No agent evaluation or server behavior change is claimed.
 
 ## 2026-10-14
 
