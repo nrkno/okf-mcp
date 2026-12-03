@@ -10,6 +10,8 @@ timestamp: 2026-12-03T11:13:00Z
 
 ## 2026-12-03
 
+**Update**: `go.mod` — Raised the Go minimum from 1.26.9 to 1.26.11 to address the standard-library vulnerabilities GO-2026-6859 and GO-2026-6809 reported by PR #22 security CI. Verification requires the updated CI run.
+
 **Update**: [Portable OKF Authoring Skill](/docs/okf-authoring.md), `skills/okf-authoring/SKILL.md`, `skills/okf-authoring/ASSESSMENT.md`, `skills/okf-authoring/evals/cases.json`, `cmd/okf-mcp/skill_authoring_test.go` — Teach proactive profile creation during documentation-only project bootstrap, profile evolution, concept types versus topics and records, maintenance of accepted relationships and invariants, and distinct enforcement checks. Add three behavioral eval specifications; preserve the existing server schema and formatting-only scope. No agent evaluation or server behavior change is claimed.
 
 ## 2026-10-14
