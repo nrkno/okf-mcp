@@ -718,7 +718,7 @@ func TestValidateDoc_SingleFileDoc(t *testing.T) {
 	srv := newFixtureServer(t, dir, scanner.ScanOptions{})
 	defer srv.Close()
 
-	result := callTool(t, srv, "validate_doc", map[string]any{"file_path": "guide.md"})
+	result := callTool(t, srv, "validate_doc", map[string]any{"type": "doc", "file_path": "guide.md"})
 	if result.IsError {
 		t.Fatalf("expected success, got error: %s", getTextContent(t, result))
 	}
@@ -742,7 +742,7 @@ func TestValidateDoc_SingleFileReserved(t *testing.T) {
 	srv := newFixtureServer(t, dir, scanner.ScanOptions{})
 	defer srv.Close()
 
-	result := callTool(t, srv, "validate_doc", map[string]any{"file_path": "index.md"})
+	result := callTool(t, srv, "validate_doc", map[string]any{"type": "doc", "file_path": "index.md"})
 	if !result.IsError {
 		t.Fatalf("invalid reserved metadata must set isError: %s", getTextContent(t, result))
 	}

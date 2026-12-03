@@ -3,7 +3,7 @@ type: Configuration
 title: Configuring an OKF Profile
 description: Create .okf-profile.yaml in your repository, configure okf-mcp in OpenCode, and verify typed Markdown relationships and graph constraints with complete examples.
 tags: [okf-profile, profile, configuration, yaml, relationships, invariants, opencode]
-timestamp: 2026-12-03T13:08:31Z
+timestamp: 2026-12-03T13:22:05Z
 ---
 
 # Configuring an OKF profile
@@ -121,7 +121,7 @@ Removing the link should produce an `error` cardinality finding for the requirem
 
 For `graph_integrity`, `profile_loaded: false` can mean no profile, invalid-discovery fallback, or a loaded profile with neither relationships nor invariants. Check stderr and the actual executable/root before treating zero findings as success. The strict `validate_doc` report instead marks any successfully validated profile as loaded, including one that only declares concept types.
 
-**Document conformance and graph validation are distinct checks.** Current MCP `validate_doc` selects them with `type: docs|profile|graph|all`; `docs` is the default. `all` combines them using the strict shared checker and sets `isError` for blocking findings or incomplete execution. A loaded profile supplies canonical types; optional `known_types` further restricts docs validation for one file or the corpus. `graph_integrity` remains a separate graph-inspection tool. Inspect the installed tool schema before using newer parameters.
+**Document conformance and graph validation are distinct checks.** Current MCP `validate_doc` combines them by default with `type: all`; focused selections are `doc`, `profile` and `graph`, and `docs` remains a `doc` alias. The strict shared checker sets `isError` for blocking findings or incomplete execution. A loaded profile supplies canonical types; optional `known_types` further restricts explicit doc/docs validation for one file or the corpus. With an absent optional profile, all/graph adds a nonblocking `PROFILE_MISSING` warning pointing to `type: doc` for intentional document-only work. `graph_integrity` remains a separate graph-inspection tool. Inspect the installed tool schema before using newer parameters.
 
 ## 5. Require the checks locally and in CI
 

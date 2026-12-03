@@ -4,7 +4,7 @@
 
 **plattform-okf-mcp** is a standalone Go MCP server that scans an OKF-conformant repository for markdown files, builds an in-memory index from YAML frontmatter, and exposes thirteen tools — six core tools (`list_tags`, `list_docs`, `get_doc`, `validate_doc`, `get_index`, `get_log`) and seven graph tools (`graph_concept`, `graph_relationships`, `graph_trace`, `graph_search`, `graph_integrity`, `graph_coverage`, `graph_context`) — so agents can query documentation and navigate relationships between documents without traversing files directly. It also provides complete `--validate` CLI checks, focused `--validate-docs`, `--validate-profile` and `--validate-graph` modes, profile selection and a pre-commit hook invoking complete validation.
 
-Single binary — repository relationship profile optional for server navigation and applicable validation; required by profile-only checks, explicit paths or `--require-profile`; no database, no HTTP, no CGO. The current working directory is the scan root. Profile setup/schema are documented in `docs/okf-profile.md` and `docs/okf-profile-format.md`. CLI `--path` selects a directory inside cwd while retaining cwd-relative links. MCP `validate_doc` selects `type: docs|profile|graph|all`, defaults to docs, reloads the current selected profile and returns `isError` for violations/incomplete results. See `docs/ci-validation.md` for scope and exit semantics.
+Single binary — repository relationship profile optional for server navigation and applicable validation; required by profile-only checks, explicit paths or `--require-profile`; no database, no HTTP, no CGO. The current working directory is the scan root. Profile setup/schema are documented in `docs/okf-profile.md` and `docs/okf-profile-format.md`. CLI `--path` selects a directory inside cwd while retaining cwd-relative links. MCP `validate_doc` defaults to `type: all`; focused types are `doc`, `profile` and `graph`, with `docs` accepted as a `doc` alias. `file_path` and `known_types` require explicit doc/docs selection. Validation reloads the selected profile and returns `isError` for violations/incomplete results. A missing optional profile adds a nonblocking `PROFILE_MISSING` warning in all/graph results, pointing to `type: doc` for intentional document-only work. See `docs/ci-validation.md` for scope and exit semantics.
 
 Entry point: `cmd/okf-mcp/main.go` — selects a CLI validation mode or wires the thirteen MCP tool handlers and starts a stdio MCP server via `server.ServeStdio`. `cmd/okf-mcp/validation.go` formats validation reports and handles deadlines.
 
@@ -41,7 +41,7 @@ Every change must preserve these. When a change would break one, stop and escala
 - **I-6**: `get_doc` is deterministic — tie-break by alphabetical `file_path` ascending
 - **I-7**: Zero-doc startup does not crash — returns empty results, not panic
 - **I-8**: `index.md` and `log.md` appear in `Reserved()` but never in `Docs()`
-- **I-9**: `validate_doc` returns zero errors for a conformant bundle
+- **I-9**: `validate_doc(type="doc")` returns zero errors for a conformant bundle
 - **I-10**: `validate_doc` returns at least one error for a file with frontmatter but no `type` field
 - **I-11**: `get_index` returns a tree whose leaves are indexed `.md` files and reserved files
 - **I-12**: `get_log` returns entries from all `log.md` files in the index, merged in reverse-chronological order, each tagged with `source` (relative path to its log.md); ties broken by source ascending, then document order

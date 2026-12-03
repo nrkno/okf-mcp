@@ -3,7 +3,7 @@ type: API Reference
 title: MCP Tools Reference
 description: Complete reference for the thirteen MCP tools exposed by okf-mcp — list_tags, list_docs, get_doc, validate_doc, get_index, get_log, and the graph tools (graph_concept, graph_relationships, graph_trace, graph_search, graph_integrity, graph_coverage, graph_context) — including parameters, response shapes, scoring, multi-bundle behavior, and error codes.
 tags: [api, tools, list-tags, list-docs, get-doc, validate-doc, get-index, get-log, graph-concept, graph-relationships, graph-trace, graph-search, graph-integrity, graph-coverage, graph-context, mcp, scoring, match, multi-bundle, bundle, graph]
-timestamp: 2026-12-03T13:08:31Z
+timestamp: 2026-12-03T13:22:05Z
 ---
 
 # MCP Tools Reference
@@ -158,37 +158,39 @@ When `get_doc` cannot satisfy the request, it returns a tool result with `IsErro
 
 ## `validate_doc`
 
-Runs the shared structural checker and returns an explicit validation outcome. The default `type: docs` preserves document-only selection; `profile`, `graph` and `all` select the other concerns. The corpus is inventoried before parsing, so malformed or missing-type documents cannot disappear from bulk validation.
+Runs the shared structural checker and returns an explicit validation outcome. The default `type: all` selects every applicable document, profile and graph check. Select `type: doc` for intentional document-only validation; `docs` remains an accepted alias. `profile` and `graph` select their focused concerns. The corpus is inventoried before parsing, so malformed or missing-type documents cannot disappear from bulk validation.
 
 ### Parameters
 
 | Param | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
-| `type` | string | no | `docs` | `docs`, `profile`, `graph` or `all` |
-| `file_path` | string | no | — | Single Markdown file for `docs`, including reserved `index.md` or `log.md`; cannot combine with a corpus `path` |
+| `type` | string | no | `all` | `all`, `doc`, `profile` or `graph`; `docs` is an alias for `doc` |
+| `file_path` | string | no | — | Single Markdown file with explicit `type: doc` or `docs`, including reserved `index.md` or `log.md`; cannot combine with a corpus `path` |
 | `path` | string | no | `.` | Corpus directory inside the server scan root |
 | `profile` | string | no | Server selection | Profile override inside the scan root; an explicit missing path fails |
 | `require_profile` | bool | no | `false` | Require a valid profile; profile-only validation always requires one |
 | `enable_hidden` | bool | no | Server setting | Include hidden descendants except VCS internals |
 | `timeout` | string | no | `30s` | Positive validation deadline, such as `30s` or `2m` |
-| `known_types` | string[] | no | — | Additional docs vocabulary restriction for either single-file or corpus validation; cannot widen an active profile's canonical vocabulary |
+| `known_types` | string[] | no | — | Additional vocabulary restriction with explicit `type: doc` or `docs`; applies to single-file and corpus validation and cannot widen an active profile's canonical vocabulary |
 
-Only an absent automatically discovered profile permits profile-free validation. An existing malformed profile, an inaccessible profile or an explicit missing profile still fails. With no profile, `docs` checks document/reserved-file conformance; `all` also checks inventory, dangling links and orphan advisories. Without a profile, a nonempty `known_types` input still checks that caller vocabulary and sets `type_vocabulary_checked: true`. Typed endpoint restrictions and invariants require a profile. `graph` checks its structural prerequisites but does not require title, description or tags.
+Only an absent automatically discovered profile permits profile-free validation. An existing malformed profile, an inaccessible profile or an explicit missing profile still fails. With no profile, `doc` checks document/reserved-file conformance; `all` also checks inventory, dangling links and orphan advisories. Without a profile, a nonempty `known_types` input still checks that caller vocabulary and sets `type_vocabulary_checked: true`. Typed endpoint restrictions and invariants require a profile. `graph` checks its structural prerequisites but does not require title, description or tags.
 
-A valid reserved-only selection can pass `docs` or profile-free `all`/`graph`. Profile-backed `all`/`graph` requires at least one concept document; a corpus selection containing no Markdown files fails in every corpus mode. Profile-only validation does not scan a corpus.
+A valid reserved-only selection can pass `doc`/`docs` or profile-free `all`/`graph`. Profile-backed `all`/`graph` requires at least one concept document; a corpus selection containing no Markdown files fails in every corpus mode. Profile-only validation does not scan a corpus.
+
+With `all` or `graph`, a missing optional profile adds a `PROFILE_MISSING` finding with `severity: warning` and `blocking: false`. It explains that profile-dependent checks were skipped and points to `type: doc` for intentional document-only validation. This warning alone does not fail the tool: an otherwise clean run returns `status: passed` and `isError: false`. Explicit `doc`/`docs` selection omits this warning but still reports skipped checks. `require_profile: true`, an explicit missing profile, or an existing invalid profile still fails.
 
 ### Results and failures
 
 The MCP tool result sets **`isError: true`** when validation reports violations or cannot complete. It retains the report in both JSON text content and `structuredContent`; callers can inspect actionable findings instead of treating a successful tool transport as successful validation. A completed validation failure is a tool-level error, not a JSON-RPC protocol error.
 
-The report uses the same lowercase field names as CLI JSON, including `summary.files`, `summary.errors`, `summary.warnings` and `summary.notifications`. Earlier MCP responses exposed capitalized Go fields and did not mark validation findings as tool errors; update consumers to inspect the new outcome and failure contract.
+The report uses the same lowercase field names as CLI JSON, including `summary.files`, `summary.errors`, `summary.warnings` and `summary.notifications`. Earlier MCP responses exposed capitalized Go fields and did not mark validation findings as tool errors; update consumers to inspect the new outcome and failure contract. Callers that relied on document-only validation must now send `type: doc` or its `docs` alias, including calls using `file_path` or `known_types`. Omitting `type` selects `all`.
 
 The shared report includes:
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `type` | string | Requested MCP concern: `docs`, `profile`, `graph` or `all` |
-| `mode` | string | Shared mode: `documents`, `profile`, `graph` or `all` |
+| `type` | string | Selected MCP concern: `all`, `doc`, `profile` or `graph`; preserves `docs` when that alias was supplied |
+| `mode` | string | Shared mode: `documents`, `profile`, `graph` or `all`; both `doc` and `docs` map to `documents` |
 | `status` | string | `passed`, `violations` or `incomplete` |
 | `complete` | bool | All applicable and required checks completed |
 | `profile_required` | bool | Missing profile is a failure for this invocation |
@@ -200,7 +202,7 @@ The shared report includes:
 | `findings` | array | Diagnostics with `code`, `severity`, optional location, `message` and `blocking` |
 | `invariant_matches` | array | Concepts selected by each invariant, including zero matches |
 
-Document errors and warnings block docs/all validation; notifications remain informational. Required dangling, endpoint and invariant findings block graph/all validation regardless of severity. Orphan and supersession findings remain advisories. Inspect `blocking`, `status` and skipped checks; `summary.errors == 0` alone is not a success condition.
+Document errors and warnings block doc/all validation; notifications remain informational. Required dangling, endpoint and invariant findings block graph/all validation regardless of severity. Orphan and supersession findings remain advisories. The missing-profile warning is also nonblocking and contributes to `summary.warnings`. Inspect `blocking`, `status` and skipped checks; severity counts alone do not determine success.
 
 ### Document validation codes
 
@@ -222,9 +224,11 @@ Operational failures use an incomplete report and `isError: true`. Profile, inve
 ### Usage pattern
 
 ```text
-validate_doc(type="docs", path="docs")
-validate_doc(file_path="docs/new-doc.md")
-validate_doc(type="all", path="docs", require_profile=true)
+validate_doc(path="docs")
+validate_doc(type="doc", path="docs")
+validate_doc(type="doc", file_path="docs/new-doc.md")
+validate_doc(type="doc", path="docs", known_types=["anchor", "requirement"])
+validate_doc(path="docs", require_profile=true)
 validate_doc(type="profile")
 validate_doc(type="graph", path="docs")
 ```

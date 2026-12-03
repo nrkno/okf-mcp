@@ -198,7 +198,7 @@ func TestPublishedProfileExamples(t *testing.T) {
 					if prof.name == "guide" && tc.name == "wrong target type" {
 						status = "violations"
 					}
-					validation := mcpValidate(t, srv, nil, status)
+					validation := mcpValidate(t, srv, map[string]any{"type": "doc"}, status)
 					if validation.Summary.Errors != 0 {
 						t.Fatalf("document validation errors: %+v", validation)
 					}
@@ -328,7 +328,7 @@ func TestPublishedSourceTargetExample(t *testing.T) {
 					t.Fatalf("wanted %s %s containing %q: %v", check, severity, want, finding)
 				}
 			}
-			validation := mcpValidate(t, srv, nil, "violations")
+			validation := mcpValidate(t, srv, map[string]any{"type": "doc"}, "violations")
 			if tc.name == "incoming counts forward name not displayed inverse" {
 				// Navigation permits this legacy profile, but validation must
 				// reject an undeclared canonical rule reference.

@@ -3,7 +3,7 @@ type: Architecture
 title: OKF Standard
 description: The Open Knowledge Format v0.1 document convention, indexing rules, reserved files, and distinction between validator checks and authoring obligations.
 tags: [okf, frontmatter, standard, conventions, index, log]
-timestamp: 2026-12-03T13:08:31Z
+timestamp: 2026-12-03T13:22:05Z
 ---
 
 # OKF Standard
@@ -34,7 +34,7 @@ timestamp: 2026-07-15T00:00:00Z
 | `tags` | Strongly recommended | **2×** | Tag-filtered search; missing → indexed with no tags |
 | `timestamp` | NRK convention | — | ISO 8601 timestamp of last significant edit; always include |
 
-Valid YAML frontmatter with non-empty `type` is the navigation indexing gate. The other fields improve retrieval rather than preventing indexing. Single-file and whole-corpus document validation report errors for missing/invalid frontmatter or empty type, and warnings for missing retrieval fields. Validation inventories every selected Markdown file before parsing, including reserved files, so malformed documents cannot disappear from its results. Errors and warnings fail validation; notifications remain informational. Timestamps and tag-case/style conventions are not enforced by the validator.
+Valid YAML frontmatter with non-empty `type` is the navigation indexing gate. The other fields improve retrieval rather than preventing indexing. Single-file and whole-corpus document validation report errors for missing/invalid frontmatter or empty type, and warnings for missing retrieval fields. Validation inventories every selected Markdown file before parsing, including reserved files, so malformed documents cannot disappear from its results. Document errors and warnings fail validation; notifications remain informational. Timestamps and tag-case/style conventions are not enforced by the validator.
 
 ## Type vocabulary
 
@@ -51,7 +51,7 @@ NRK Plattform uses these six `type` values:
 
 **Note:** `Metrics Reference` is intended for services that expose structured numeric metrics (e.g. Prometheus, OpenTelemetry). okf-mcp does not expose metrics, so no example of this type exists in this repository.
 
-Any non-empty type string passes the navigation indexing gate. The vocabulary above is a convention, not an indexing filter. CLI and MCP validation derive the accepted vocabulary from the loaded profile's canonical `concept_types`. MCP document validation also accepts an optional `known_types` restriction for single files or a whole corpus; it can narrow but cannot widen a loaded profile's vocabulary. Without either vocabulary source, document format is still checked and the report explicitly discloses that type vocabulary was not checked. Graph validation separately applies the profile's exact relationship endpoint allow-lists.
+Any non-empty type string passes the navigation indexing gate. The vocabulary above is a convention, not an indexing filter. CLI and MCP validation derive the accepted vocabulary from the loaded profile's canonical `concept_types`. MCP document validation, selected with explicit `type: doc` (or `docs`), also accepts an optional `known_types` restriction for single files or a whole corpus; it can narrow but cannot widen a loaded profile's vocabulary. Without either vocabulary source, document format is still checked and the report explicitly discloses that type vocabulary was not checked. Graph validation separately applies the profile's exact relationship endpoint allow-lists.
 
 ## Navigation index skip rules
 

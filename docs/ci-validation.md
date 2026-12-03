@@ -3,7 +3,7 @@ type: Playbook
 title: CI Documentation Validation
 description: Run profile-driven document and relationship checks locally and in CI, interpret failure exit codes, and adopt the gate without changing existing pipeline behavior.
 tags: [ci, validation, profile, graph, relationships, gitlab, github]
-timestamp: 2026-12-03T13:08:31Z
+timestamp: 2026-12-03T13:22:05Z
 ---
 
 # CI documentation validation
@@ -92,6 +92,8 @@ The default text report goes to stderr. For a machine-readable report, use:
 ```
 
 JSON output uses `schema_version: 1` and goes to stdout. The `mode` is `all`, `documents`, `profile` or `graph`; `profile_required`, `profile_loaded` and `type_vocabulary_checked` state which profile guarantees apply. `checks_completed` lists executed checks; `checks_skipped` contains `{check, reason}` entries for unavailable optional checks. `complete: true` means all applicable and required checks ran, so inspect skipped checks before claiming profile-backed enforcement. Keep the report outside the selected corpus. The `input_sha256` identifies the captured profile and selected file paths/content used for the checks. A report describes the selected files and rules, findings and whether validation completed; its presence alone is not success. Always preserve the process exit status.
+
+MCP `validate_doc` defaults to the same all-applicable selection. Use `type: doc` for document-only checks (`docs` remains an alias), including calls with `file_path` or `known_types`. All/graph MCP results add a nonblocking `PROFILE_MISSING` warning when an optional profile is absent, pointing to `type: doc` for intentional document-only work. The warning alone permits a passing result; `isError` reflects blocking findings or inability to complete. CLI/CI reports retain `checks_skipped` without this MCP-specific warning. CI mode strings remain `all`, `documents`, `profile` and `graph`.
 
 | Exit code | Meaning |
 |---|---|

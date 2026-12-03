@@ -18,21 +18,21 @@ import (
 // source instead of relying on the tolerant navigation index's cached profile.
 var validationProfilePath string
 
-// Retain the existing tool name and docs default for callers. Every validation
-// type uses the same engine and failure policy as its CLI equivalent.
+// Retain the existing tool name. Every validation type uses the same engine
+// and failure policy as its CLI equivalent; omitted type runs all checks.
 var validateDocTool = mcp.NewTool("validate_doc",
-	mcp.WithDescription("Validate OKF documents, profile or graph. Returns status and structured findings; isError is true for violations or incomplete validation. Defaults to docs. Without a profile, all runs every applicable check and reports skipped profile checks."),
+	mcp.WithDescription("Validate OKF documents, profile or graph. Returns status and structured findings; isError is true for violations or incomplete validation. Defaults to all. Without a profile, all runs every applicable check and warns about skipped profile checks. Use type doc for intentional document-only validation."),
 	mcp.WithReadOnlyHintAnnotation(true),
-	mcp.WithString("type", mcp.Enum("docs", "profile", "graph", "all"),
-		mcp.Description("Validation type: docs (default), profile, graph, or all.")),
-	mcp.WithString("file_path", mcp.Description("Optional single Markdown file inside the scan root; docs type only. Includes index.md and log.md rules.")),
+	mcp.WithString("type", mcp.Enum("all", "doc", "docs", "profile", "graph"), mcp.DefaultString("all"),
+		mcp.Description("Validation type: all (default), doc, profile, or graph. docs is an alias for doc. Use doc for intentional document-only validation when no profile is present.")),
+	mcp.WithString("file_path", mcp.Description("Optional single Markdown file inside the scan root; requires explicit doc or docs type. Includes index.md and log.md rules.")),
 	mcp.WithString("path", mcp.Description("Optional corpus directory inside the scan root, default '.'. Cannot be combined with file_path.")),
 	mcp.WithString("profile", mcp.Description("Optional profile path inside the scan root. Otherwise uses the server-selected profile or discovers .okf-profile.yaml. An explicit missing or invalid profile fails.")),
 	mcp.WithBoolean("require_profile", mcp.Description("Require a valid profile instead of skipping unavailable profile-dependent checks. Default false; profile type always requires one.")),
 	mcp.WithBoolean("enable_hidden", mcp.Description("Include hidden directories except VCS internals. Defaults to the server's scan setting.")),
 	mcp.WithString("timeout", mcp.Description("Positive validation deadline, default 30s; for example 10s or 2m.")),
 	mcp.WithArray("known_types", mcp.WithStringItems(),
-		mcp.Description("Optional extra docs vocabulary restriction, applied to single files and bulk validation. Cannot widen the loaded profile's canonical vocabulary.")),
+		mcp.Description("Optional extra vocabulary restriction; requires explicit doc or docs type. Applied to single files and bulk validation. Cannot widen the loaded profile's canonical vocabulary.")),
 )
 
 type mcpValidationReport struct {
@@ -41,6 +41,18 @@ type mcpValidationReport struct {
 }
 
 func validationToolResult(validationType string, report checker.Report) (*mcp.CallToolResult, error) {
+	if report.Mode == checker.All || report.Mode == checker.Graph {
+		for _, skipped := range report.ChecksSkipped {
+			if skipped.Check == "profile" && skipped.Reason == "profile_missing" {
+				report.Findings = append(report.Findings, checker.Finding{
+					Code: "PROFILE_MISSING", Severity: "warning", Blocking: false,
+					Message: "No .okf-profile.yaml was found; profile-dependent checks are unavailable. Use type: \"doc\" for intentional document-only validation without a profile, or create/select a profile. Set require_profile: true when a profile is mandatory.",
+				})
+				report.Summary.Warnings++
+				break
+			}
+		}
+	}
 	payload := mcpValidationReport{Type: validationType, Report: report}
 	data, err := json.Marshal(payload)
 	if err != nil {
@@ -102,8 +114,8 @@ func validationProfileArgument(root, path string) error {
 }
 
 func validateDocHandler(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	opts := checker.Options{Mode: checker.Documents, Path: ".", Profile: validationProfilePath}
-	validationType := "docs"
+	opts := checker.Options{Mode: checker.All, Path: ".", Profile: validationProfilePath}
+	validationType := "all"
 	failed := func(err error) (*mcp.CallToolResult, error) {
 		return validationToolResult(validationType, checker.Incomplete(opts, err))
 	}
@@ -129,12 +141,12 @@ func validateDocHandler(ctx context.Context, req mcp.CallToolRequest) (*mcp.Call
 		}
 	}
 	var err error
-	validationType, err = validationString(args, "type", "docs")
+	validationType, err = validationString(args, "type", "all")
 	if err != nil {
 		return failed(err)
 	}
 	switch validationType {
-	case "docs":
+	case "doc", "docs":
 		opts.Mode = checker.Documents
 	case "profile":
 		opts.Mode = checker.Profile
@@ -143,7 +155,7 @@ func validateDocHandler(ctx context.Context, req mcp.CallToolRequest) (*mcp.Call
 	case "all":
 		opts.Mode = checker.All
 	default:
-		return failed(fmt.Errorf("type must be docs, profile, graph or all"))
+		return failed(fmt.Errorf("type must be all, doc (or docs), profile or graph"))
 	}
 	for _, field := range []struct {
 		key string
@@ -155,6 +167,9 @@ func validateDocHandler(ctx context.Context, req mcp.CallToolRequest) (*mcp.Call
 		}
 	}
 	if opts.FilePath != "" {
+		if opts.Mode != checker.Documents {
+			return failed(fmt.Errorf("file_path requires type: \"doc\" (or \"docs\")"))
+		}
 		if _, present := args["path"]; present {
 			return failed(fmt.Errorf("file_path and path cannot be combined"))
 		}
@@ -178,6 +193,9 @@ func validateDocHandler(ctx context.Context, req mcp.CallToolRequest) (*mcp.Call
 		return failed(err)
 	}
 	if value, present := args["known_types"]; present {
+		if opts.Mode != checker.Documents {
+			return failed(fmt.Errorf("known_types requires type: \"doc\" (or \"docs\")"))
+		}
 		items, ok := value.([]any)
 		if !ok {
 			return failed(fmt.Errorf("known_types must be an array of strings"))

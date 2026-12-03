@@ -3,7 +3,7 @@ type: Configuration
 title: Configuration
 description: How to register okf-mcp in MCP hosts and configure repository profiles, CLI flags, working directories, and graph validation.
 tags: [configuration, mcp, opencode, claude, permissions, client-setup, multi-bundle, hidden, okf-profile]
-timestamp: 2026-12-03T13:08:31Z
+timestamp: 2026-12-03T13:22:05Z
 ---
 
 # Configuration
@@ -110,7 +110,9 @@ Loads an OKF relationship profile YAML file that defines typed relationships bet
 
 For the MCP server, if `--profile` points to a missing or invalid file, the process exits with code `2`. If an auto-discovered `.okf-profile.yaml` is invalid, a warning is logged to stderr and the server falls back to the default profile so it can still start.
 
-CLI validation and MCP `validate_doc` use strict loading. A profile is required only for profile-only checks, an explicit path or a profile-required invocation. Other modes permit an absent automatically discovered profile and disclose unchecked vocabulary/profile rules. Invalid schema, identifiers and rule references are violations; file access failures mean validation could not complete. Validation never substitutes the empty default after a malformed profile. A loaded profile supplies canonical `concept_types`; MCP `known_types` can further restrict docs validation. Server startup/navigation retains the tolerant behavior above.
+CLI validation and MCP `validate_doc` use strict loading. A profile is required only for profile-only checks, an explicit path or a profile-required invocation. Other modes permit an absent automatically discovered profile and disclose unchecked vocabulary/profile rules. Invalid schema, identifiers and rule references are violations; file access failures mean validation could not complete. Validation never substitutes the empty default after a malformed profile. A loaded profile supplies canonical `concept_types`; MCP `known_types` can further restrict validation selected with explicit `type: doc` or its `docs` alias. Server startup/navigation retains the tolerant behavior above.
+
+MCP `validate_doc` defaults to `type: all`. Use `type: doc` for document-only work (`docs` remains an alias), or select `profile` or `graph`. `file_path` and `known_types` require explicit doc/docs selection. In all/graph results, an absent optional profile adds the nonblocking `PROFILE_MISSING` warning pointing to `type: doc`; explicit doc/docs selection omits that warning. Skipped checks remain visible, and requiring a profile still makes its absence fail. CLI output continues to disclose missing optional rules through `checks_skipped` without this MCP warning.
 
 The MCP server logs profile loading to stderr. CLI validation includes profile selection in its report.
 
@@ -199,7 +201,7 @@ The injected instructions frame okf-mcp as the primary way to find documentation
 2. **`list_docs`** — list all indexed documents (each tagged with its `bundle`).
 3. **`list_tags`** — discover available topics and tags across all bundles.
 4. **`get_doc(topic, tags?)`** — retrieve a document, scored by title/tag/description match.
-5. **`validate_doc`** — select docs, profile, graph or all validation; returns `isError` for violations/incomplete runs and preserves structured findings.
+5. **`validate_doc`** — run all applicable checks by default, or select doc (docs alias), profile or graph; returns `isError` for violations/incomplete runs and preserves structured findings.
 6. **`get_log`** — access structured change log entries (each tagged with its source `log.md` path).
 7. **`graph_concept`** — return metadata and edge counts for a single concept.
 8. **`graph_relationships`** — return direct one-hop incoming/outgoing edges for a known concept; use `graph_trace` for transitive traversal.

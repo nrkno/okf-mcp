@@ -326,17 +326,19 @@ Finds the best-matching document for a topic query and returns its full content 
 
 ### `validate_doc`
 
-Runs the shared validator through MCP. Select `type: docs` (default), `profile`, `graph` or `all`. Use `file_path` for one document or reserved file in docs mode, or `path` for a corpus directory. Optional inputs include `profile`, `require_profile`, `enable_hidden`, `timeout` and the docs-only additional `known_types` vocabulary.
+Runs every applicable structural check through MCP by default (`type: all`). Select `type: doc` for document-only validation, or `profile` or `graph` for those concerns. `docs` remains an accepted alias for `doc`. Single-file `file_path` and additional `known_types` restrictions require explicit `type: doc` or `type: docs`; use `path` for a corpus directory. Other inputs include `profile`, `require_profile`, `enable_hidden` and `timeout`.
 
-The result includes JSON text and `structuredContent`, with `status: passed|violations|incomplete`, `complete`, executed/skipped checks, profile state, findings and counts. **`isError` is true when validation finds blocking violations or cannot complete.** Document warnings block docs/all validation; a zero error count alone is insufficient.
+The result includes JSON text and `structuredContent`, with `status: passed|violations|incomplete`, `complete`, executed/skipped checks, profile state, findings and counts. **`isError` is true when validation finds blocking violations or cannot complete.** Document warnings block doc/all validation; a zero error count alone is insufficient.
 
 ```text
-validate_doc(type="docs", path="docs")
-validate_doc(file_path="docs/index.md")
-validate_doc(type="all", path="docs", require_profile=true)
+validate_doc(path="docs")
+validate_doc(type="doc", path="docs")
+validate_doc(type="doc", file_path="docs/index.md")
+validate_doc(type="doc", path="docs", known_types=["anchor", "requirement"])
+validate_doc(path="docs", require_profile=true)
 ```
 
-An absent automatically discovered profile permits applicable checks and is disclosed in `checks_skipped`; explicit missing or existing invalid profiles fail. A loaded profile supplies canonical types, and `known_types` can further restrict them for either single-file or bulk docs validation. See the [complete tool reference](docs/tools.md#validate_doc) and [CLI/CI validation contract](docs/ci-validation.md).
+When an optional profile is absent, all/graph validation adds a nonblocking `PROFILE_MISSING` warning that identifies the skipped profile checks and points to `type: doc` for intentional document-only work. That warning alone leaves `status: passed` and `isError: false`; explicit doc/docs selection omits this warning. `checks_skipped` still discloses unavailable rules. Explicit missing paths and existing invalid profiles fail. A loaded profile supplies canonical types, which `known_types` can further restrict. See the [complete tool reference](docs/tools.md#validate_doc) and [CLI/CI validation contract](docs/ci-validation.md).
 
 ---
 

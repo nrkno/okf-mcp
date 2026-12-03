@@ -3,12 +3,14 @@ type: Log
 title: Documentation Change Log
 description: Chronological record of changes to the docs/ bundle for plattform-okf-mcp.
 tags: [changelog, log, okf, multi-bundle]
-timestamp: 2026-12-03T13:08:31Z
+timestamp: 2026-12-03T13:22:05Z
 ---
 
 # Directory Update Log
 
 ## 2026-12-03
+
+**Update**: [MCP Tools Reference](/docs/tools.md), [Configuration](/docs/configuration.md), [Architecture](/docs/architecture.md), [CI Documentation Validation](/docs/ci-validation.md), [Configuring an OKF Profile](/docs/okf-profile.md), [OKF Profile Format](/docs/okf-profile-format.md), [OKF Standard](/docs/okf-standard.md), [Portable OKF Authoring Skill](/docs/okf-authoring.md), `README.md`, `AGENTS.md`, `skills/okf-authoring/` — Make MCP validation default to all applicable checks, document the explicit `doc` selection and retained `docs` alias, and require that selection for single-file and caller-vocabulary inputs. Explain the nonblocking missing-profile warning in MCP all/graph results and its document-only suggestion, while preserving strict profile requirements and CLI/CI mode behavior. Synchronize portable references and examples.
 
 **Update**: [CI Documentation Validation](/docs/ci-validation.md), [MCP Tools Reference](/docs/tools.md), [Configuration](/docs/configuration.md), [Deployment](/docs/deployment.md), [Architecture](/docs/architecture.md), [Configuring an OKF Profile](/docs/okf-profile.md), [OKF Profile Format](/docs/okf-profile-format.md), [Portable OKF Authoring Skill](/docs/okf-authoring.md), `README.md`, `AGENTS.md`, `skills/okf-authoring/` — Make local all/docs/graph validation run applicable checks when automatic profile discovery finds no file, disclose skipped profile rules, and add explicit profile requirements. Keep reusable CI profile enforcement enabled by default with an opt-out input. Document MCP concern selection, shared lowercase reports and tool-level failures, strict profile reload versus navigation caching, reserved-file limits and the empty-corpus boundary. Synchronize the portable profile reference and retain capability checks for older installations.
 

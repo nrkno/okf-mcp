@@ -3,7 +3,7 @@ type: Playbook
 title: Portable OKF Authoring Skill
 description: Install and maintain the portable okf-authoring skill for selective agent consumption, profile design and evolution, document representation, safe parallel updates, and distinct structural checks.
 tags: [okf, skill, authoring, consumption, parallel-work, assessment, references]
-timestamp: 2026-12-03T13:08:31Z
+timestamp: 2026-12-03T13:22:05Z
 ---
 
 # Portable OKF authoring skill
@@ -48,7 +48,7 @@ Edit the maintained sources first, then update the packaged snapshots with only 
 
 Native `SKILL.md` metadata is intentionally not OKF content frontmatter. Single-file document validation reports E2 for its missing `type`, even though it is valid harness metadata. MCP indexing and older CLI versions can omit these files. Complete `--validate` and focused `--validate-docs` now inventory every selected Markdown file before parsing, so select the actual OKF corpus rather than adding artificial document types to native assets. The included pre-commit hook invokes complete `--validate`; configure its scope and profile before enabling it.
 
-Inspect the installed binary's `--help` and MCP tool schema before using the complete checker. Current `--validate` and `validate_doc(type="all")` run every applicable check; add `--require-profile` or `require_profile=true` when profile enforcement is mandatory. Profile-free checks disclose skipped rules and unchecked vocabulary. Inspect `complete`, `checks_completed`, `checks_skipped`, profile state and the exit/tool error status. See [CI Documentation Validation](/docs/ci-validation.md) for migration and failure behavior.
+Inspect the installed binary's `--help` and MCP tool schema before using the complete checker. Current `--validate` and MCP `validate_doc` run every applicable check by default (`type: all` for MCP); add `--require-profile` or `require_profile=true` when profile enforcement is mandatory. Profile-free checks disclose skipped rules and unchecked vocabulary. MCP all/graph results also add a nonblocking `PROFILE_MISSING` warning pointing to `type: doc` when document-only work is intended. Explicit `doc` (or its `docs` alias) omits that warning; it is required for `file_path` or `known_types` arguments. Inspect `complete`, `checks_completed`, `checks_skipped`, profile state and the exit/tool error status. See [CI Documentation Validation](/docs/ci-validation.md) for migration and failure behavior.
 
 The skill separately requires index-link inventory completeness and current-date log entries, which CLI success alone does not prove. Nested bundle ownership, timestamps and native asset classification require artifact inspection and repository conventions. Complete validation combines document and profile graph checks, but neither establishes content truth.
 
