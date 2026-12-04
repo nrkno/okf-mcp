@@ -72,19 +72,21 @@ type TraceStep struct {
 	Path    []string
 }
 
-// IntegrityFinding is one structural problem reported by Graph.Integrity.
+// IntegrityFinding is one structural finding reported by Graph.Integrity.
 type IntegrityFinding struct {
 	Check    string
 	Severity string
 	Source   string
 	Target   string
 	Heading  string
+	BodyLine int // 1-based source body line; zero when no authored link applies
 	Message  string
 }
 
 // IntegritySummary aggregates the counts from Integrity.
 type IntegritySummary struct {
 	DanglingRefs      int
+	UntypedRefs       int
 	OrphanConcepts    int
 	ProfileViolations int
 	SupersededDeps    int
@@ -477,7 +479,7 @@ func (g *Graph) Integrity() IntegrityResult {
 
 	res := IntegrityResult{
 		Findings:      []IntegrityFinding{},
-		ProfileLoaded: g.Profile != nil && g.Profile != profile.Default() && (len(g.Profile.Relationships) > 0 || len(g.Profile.Invariants) > 0),
+		ProfileLoaded: !g.Profile.IsDefault(),
 	}
 
 	// Dangling references.
@@ -494,6 +496,7 @@ func (g *Graph) Integrity() IntegrityResult {
 			Source:   d.Source,
 			Target:   d.Target,
 			Heading:  d.Heading,
+			BodyLine: d.Line,
 			Message:  message,
 		})
 	}
@@ -522,6 +525,7 @@ func (g *Graph) Integrity() IntegrityResult {
 					Source:   edge.Source,
 					Target:   edge.Target,
 					Heading:  edge.Heading,
+					BodyLine: edge.Line,
 					Message:  "Target has been superseded by another concept",
 				})
 			}
@@ -529,7 +533,7 @@ func (g *Graph) Integrity() IntegrityResult {
 	}
 
 	// Profile-dependent checks.
-	if g.Profile != nil {
+	if res.ProfileLoaded {
 		res.Findings = append(res.Findings, g.profileFindings(paths)...)
 	}
 
@@ -699,7 +703,8 @@ func (g *Graph) Context(filePath string, depth int, maxResults int) ContextSlice
 	return ctx
 }
 
-// profileFindings evaluates profile type violations and cardinality invariants.
+// profileFindings reports untyped links and evaluates profile type violations
+// and cardinality invariants.
 func (g *Graph) profileFindings(paths []string) []IntegrityFinding {
 	var findings []IntegrityFinding
 
@@ -707,6 +712,17 @@ func (g *Graph) profileFindings(paths []string) []IntegrityFinding {
 		sourceType := g.Nodes[p].Type
 		for _, edge := range g.OutEdges[p] {
 			if edge.Type == "untyped" {
+				findings = append(findings, IntegrityFinding{
+					Check:    "untyped_references",
+					Severity: "warning",
+					Source:   edge.Source,
+					Target:   edge.Target,
+					Heading:  edge.Heading,
+					BodyLine: edge.Line,
+					Message: "Concept link has no relationship type in the active profile; " +
+						"review its heading or profile mapping if it expresses a semantic relationship. " +
+						"Ordinary navigation may remain untyped.",
+				})
 				continue
 			}
 			if !g.Profile.IsAllowedSource(edge.Type, sourceType) {
@@ -716,6 +732,7 @@ func (g *Graph) profileFindings(paths []string) []IntegrityFinding {
 					Source:   edge.Source,
 					Target:   edge.Target,
 					Heading:  edge.Heading,
+					BodyLine: edge.Line,
 					Message:  fmt.Sprintf("Source type %q is not allowed for relationship %q", sourceType, edge.Type),
 				})
 			}
@@ -727,6 +744,7 @@ func (g *Graph) profileFindings(paths []string) []IntegrityFinding {
 						Source:   edge.Source,
 						Target:   edge.Target,
 						Heading:  edge.Heading,
+						BodyLine: edge.Line,
 						Message:  fmt.Sprintf("Target type %q is not allowed for relationship %q", targetNode.Type, edge.Type),
 					})
 				}
@@ -890,6 +908,8 @@ func summarizeFindings(findings []IntegrityFinding) IntegritySummary {
 		switch f.Check {
 		case "dangling":
 			s.DanglingRefs++
+		case "untyped_references":
+			s.UntypedRefs++
 		case "orphans":
 			s.OrphanConcepts++
 		case "profile_violations", "cardinality_violation":

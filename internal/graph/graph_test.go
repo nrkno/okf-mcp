@@ -597,16 +597,16 @@ invariants:
 		return IntegrityFinding{}, false
 	}
 
-	if _, ok := find("dangling", "dangling.md"); !ok {
+	if f, ok := find("dangling", "dangling.md"); !ok || f.BodyLine != 3 {
 		t.Errorf("expected dangling finding for dangling.md, got %+v", res.Findings)
 	}
 	if _, ok := find("orphans", "orphan.md"); !ok {
 		t.Errorf("expected orphan finding for orphan.md, got %+v", res.Findings)
 	}
-	if _, ok := find("profile_violations", "bad.md"); !ok {
+	if f, ok := find("profile_violations", "bad.md"); !ok || f.BodyLine != 3 {
 		t.Errorf("expected profile violation for bad.md, got %+v", res.Findings)
 	}
-	if _, ok := find("superseded_deps", "depends.md"); !ok {
+	if f, ok := find("superseded_deps", "depends.md"); !ok || f.BodyLine != 5 {
 		t.Errorf("expected superseded dependency finding for depends.md, got %+v", res.Findings)
 	}
 

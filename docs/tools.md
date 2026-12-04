@@ -3,7 +3,7 @@ type: API Reference
 title: MCP Tools Reference
 description: Complete reference for the thirteen MCP tools exposed by okf-mcp — list_tags, list_docs, get_doc, validate_doc, get_index, get_log, and the graph tools (graph_concept, graph_relationships, graph_trace, graph_search, graph_integrity, graph_coverage, graph_context) — including parameters, response shapes, scoring, multi-bundle behavior, and error codes.
 tags: [api, tools, list-tags, list-docs, get-doc, validate-doc, get-index, get-log, graph-concept, graph-relationships, graph-trace, graph-search, graph-integrity, graph-coverage, graph-context, mcp, scoring, match, multi-bundle, bundle, graph]
-timestamp: 2026-12-03T14:01:46Z
+timestamp: 2026-12-04T00:00:00+01:00
 ---
 
 # MCP Tools Reference
@@ -179,6 +179,8 @@ A valid reserved-only selection can pass `doc`/`docs` or profile-free `all`/`gra
 
 All/graph validation distinguishes concept relationships from ordinary navigation. Declared relationship headings require indexed concept targets; unrecognized headings may link to other existing local files or directories without creating graph edges. Missing local targets still fail, and selected malformed Markdown remains a document error. File fragments resolve to the file without checking section identifiers. See [CI validation scope](/docs/ci-validation.md#scope-and-required-checks).
 
+When a profile is loaded, all/graph validation also reports a nonblocking `untyped_references` warning for each authored link to an indexed concept under an unmapped heading or before any heading. A concept-only profile still enables this check. It does not warn about derived inverse edges or ordinary resource navigation. Inspect the nearest heading and target, and correct the link, heading or profile mapping if a semantic relationship was intended. Ordinary reading links can remain untyped. Explicit doc/docs and profile selection do not run graph diagnostics.
+
 At most two validation workers run per process. `timeout` includes the wait for capacity; timed-out workers retain their slots until the check actually returns. Cancellation is cooperative and cannot forcibly interrupt synchronous filesystem or parser operations. If both workers remain blocked, further requests time out while waiting rather than starting more active checks.
 
 With `all` or `graph`, a missing optional profile adds a `PROFILE_MISSING` finding with `severity: warning` and `blocking: false`. It explains that profile-dependent checks were skipped and points to `type: doc` for intentional document-only validation. This warning alone does not fail the tool: an otherwise clean run returns `status: passed` and `isError: false`. Explicit `doc`/`docs` selection omits this warning but still reports skipped checks. `require_profile: true`, an explicit missing profile, or an existing invalid profile still fails.
@@ -206,7 +208,9 @@ The shared report includes:
 | `findings` | array | Diagnostics with `code`, `severity`, optional location, `message` and `blocking` |
 | `invariant_matches` | array | Concepts selected by each invariant, including zero matches |
 
-Document errors and warnings block doc/all validation; notifications remain informational. Required dangling, endpoint and invariant findings block graph/all validation regardless of severity. Orphan and supersession findings remain advisories. The missing-profile warning is also nonblocking and contributes to `summary.warnings`. Inspect `blocking`, `status` and skipped checks; severity counts alone do not determine success.
+Link findings include `file`, `target`, `heading` and optional `body_line`, a 1-based line within the Markdown body after frontmatter, including blank lines. This is separate from the existing document-validation `line` field. The CLI labels these locations as `body line N`. In all/graph reports, `untyped_references` appears in `checks_completed` with a loaded profile or `checks_skipped` when the optional profile is missing.
+
+Document errors and warnings block doc/all validation; notifications remain informational. Required dangling, endpoint and invariant findings block graph/all validation regardless of severity. Dangling warnings block even without a profile. Untyped-reference warnings, orphan and supersession findings remain advisories. Untyped-reference and missing-profile warnings contribute to `summary.warnings` without alone causing a failed status or `isError`. Inspect `blocking`, `status` and skipped checks; severity counts alone do not determine success.
 
 ### Document validation codes
 
@@ -510,25 +514,28 @@ Same weighted-token model as `get_doc`: title 3×, tags 2×, description 1×. Ta
 
 ## `graph_integrity`
 
-Audit graph structure for dangling links, orphans, profile violations and superseded dependencies.
+Audit graph structure for dangling links, untyped concept references, orphans, profile violations and superseded dependencies. This inspection tool returns findings without setting `isError` solely because findings exist; use `validate_doc` with `type: all` or `graph` for an explicit validation outcome.
 
 ### Parameters
 
 | Param | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
-| `checks` | string[] | no | all | Subset of: `"dangling"`, `"orphans"`, `"profile_violations"`, `"superseded_deps"` |
+| `checks` | string[] | no | all | Subset of: `"dangling"`, `"untyped_references"`, `"orphans"`, `"profile_violations"`, `"superseded_deps"` |
+
+`dangling` reports unresolved targets with or without a profile. `untyped_references` reports each authored forward concept link that has no matching heading alias, including links before any heading, only when a navigation profile is loaded. These warnings leave intentional ordinary reading links valid; they do not classify them as profile violations. The `profile_violations` selection includes endpoint and cardinality findings and does not include untyped-reference warnings. Use the reported heading and location to inspect a potentially missing semantic mapping before changing a document or profile.
 
 ### Response fields
 
 | Field | Type | Description |
 |-------|------|-------------|
 | `summary.dangling_refs` | int | Number of dangling-reference findings |
+| `summary.untyped_refs` | int | Number of authored untyped concept-reference warnings |
 | `summary.orphan_concepts` | int | Number of orphan-concept findings |
 | `summary.profile_violations` | int | Number of profile type/cardinality findings |
 | `summary.superseded_deps` | int | Number of superseded-dependency findings |
 | `summary.total_findings` | int | Sum of all findings |
 | `findings` | array | Individual findings (see below) |
-| `profile_loaded` | bool | `true` when the navigation profile defines relationships or invariants; a concept-only profile reports `false` here |
+| `profile_loaded` | bool | `true` when a navigation profile was loaded, including a concept-only profile or one without relationships/invariants; `false` for the default fallback |
 
 Each finding object:
 
@@ -537,15 +544,16 @@ Each finding object:
 | `check` | string | Check name |
 | `severity` | string | `"error"`, `"warning"`, or `"notification"` |
 | `source` | string | Source file path (or concept path) |
-| `target` | string | Target file path, when applicable |
+| `target` | string | Target file path, when applicable; the raw authored target for a dangling reference |
 | `heading` | string | Heading context, when applicable |
+| `body_line` | int | Optional 1-based line within the source Markdown body after frontmatter, including blank lines |
 | `message` | string | Human-readable description |
 
 ### Error responses
 
 | Situation | Error message |
 |-----------|---------------|
-| Unknown check in `checks` | `unknown check "<value>"` |
+| Unknown check in `checks` | `invalid check "<value>": must be one of ...` |
 
 ---
 

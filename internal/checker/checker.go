@@ -50,6 +50,7 @@ type Finding struct {
 	Severity string `json:"severity"`
 	File     string `json:"file,omitempty"`
 	Line     int    `json:"line,omitempty"`
+	BodyLine int    `json:"body_line,omitempty"` // 1-based line in the Markdown body
 	Target   string `json:"target,omitempty"`
 	Heading  string `json:"heading,omitempty"`
 	Message  string `json:"message"`
@@ -228,7 +229,7 @@ func Run(ctx context.Context, opts Options) Report {
 	} else {
 		r.ChecksSkipped = append(r.ChecksSkipped, SkippedCheck{Check: "profile", Reason: "profile_missing"})
 		if opts.Mode == All || opts.Mode == Graph {
-			for _, check := range []string{"profile_violations", "invariants", "superseded_deps"} {
+			for _, check := range []string{"profile_violations", "invariants", "superseded_deps", "untyped_references"} {
 				r.ChecksSkipped = append(r.ChecksSkipped, SkippedCheck{Check: check, Reason: "profile_missing"})
 			}
 		}
@@ -401,18 +402,18 @@ func Run(ctx context.Context, opts Options) Report {
 		for _, f := range integrity.Findings {
 			switch f.Check {
 			case "dangling", "profile_violations", "cardinality_violation":
-				r.add(Finding{Code: f.Check, Severity: f.Severity, File: f.Source, Target: f.Target, Heading: f.Heading, Message: f.Message, Blocking: true})
-			case "orphans", "superseded_deps":
+				r.add(Finding{Code: f.Check, Severity: f.Severity, File: f.Source, BodyLine: f.BodyLine, Target: f.Target, Heading: f.Heading, Message: f.Message, Blocking: true})
+			case "orphans", "superseded_deps", "untyped_references":
 				// Preserve these analyses as advisories: the profile does not
-				// establish a universal ban on orphan or historical links.
-				r.add(Finding{Code: f.Check, Severity: f.Severity, File: f.Source, Target: f.Target, Heading: f.Heading, Message: f.Message})
+				// prohibit isolated concepts, historical links or ordinary navigation.
+				r.add(Finding{Code: f.Check, Severity: f.Severity, File: f.Source, BodyLine: f.BodyLine, Target: f.Target, Heading: f.Heading, Message: f.Message})
 			default:
 				r.fail(fmt.Errorf("unsupported graph finding %q", f.Check))
 				return r
 			}
 		}
 		if prof != nil {
-			r.ChecksCompleted = append(r.ChecksCompleted, "dangling", "profile_violations", "invariants", "orphans", "superseded_deps")
+			r.ChecksCompleted = append(r.ChecksCompleted, "dangling", "profile_violations", "invariants", "orphans", "superseded_deps", "untyped_references")
 		} else {
 			r.ChecksCompleted = append(r.ChecksCompleted, "dangling", "orphans")
 		}

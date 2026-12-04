@@ -3,7 +3,7 @@ type: Configuration
 title: Configuring an OKF Profile
 description: Create .okf-profile.yaml in your repository, configure okf-mcp in OpenCode, and verify typed Markdown relationships and graph constraints with complete examples.
 tags: [okf-profile, profile, configuration, yaml, relationships, invariants, opencode]
-timestamp: 2026-12-03T14:01:46Z
+timestamp: 2026-12-04T00:00:00+01:00
 ---
 
 # Configuring an OKF profile
@@ -102,7 +102,9 @@ tags: [example, requirement]
 
 The requirement has an outgoing `derived-from` edge to the anchor; the anchor's incoming view shows `derives`. Both files must be indexed: valid YAML frontmatter with non-empty `type`, and visible to the scanner. A concept declaration alone creates no document.
 
-Classification uses the nearest preceding heading, not a matching ancestor. A `### Notes` before the link changes it to `untyped` unless that heading is mapped. Unrecognized headings and links before any heading are `untyped`; type allow-list checks skip them. A minimum-count invariant catches missing or misclassified required links.
+Classification uses the nearest preceding heading, not a matching ancestor. A `### Notes` before the link changes it to `untyped` unless that heading is mapped. Unrecognized headings and links before any heading are `untyped`; type allow-list checks skip them. With a loaded profile, graph analysis and all/graph validation report these links as nonblocking `untyped_references` warnings. A minimum-count invariant independently catches missing or misclassified required links.
+
+Use the warning's source, target, heading and body line to check whether a semantic relationship was intended. Correct the link or nearest heading, or extend the profile with an accepted mapping when needed. Ordinary reading links may remain untyped; do not assign them relationship semantics just to remove a warning.
 
 `anchor.md` resolves relative to the source document; `/docs/anchor.md` resolves from the scan root. `anchor.md#section` resolves to the same file: query/fragment suffixes are stripped and URL-encoded path characters are decoded, without checking whether that section exists. Escaping paths, external URLs and fragment-only links are skipped, as are links inside code blocks/spans.
 
@@ -118,10 +120,11 @@ Connect the server (`opencode mcp list`, or `/mcps`) and inspect its profile-sel
 | `graph_relationships` | `{"file_path":"docs/requirement.md","direction":"outgoing","type":"derived-from"}` | One edge to `docs/anchor.md`. |
 | `graph_relationships` | `{"file_path":"docs/anchor.md","direction":"incoming","type":"derives"}` | One edge from `docs/requirement.md`. |
 | `graph_integrity` | `{"checks":["profile_violations"]}` | `profile_loaded: true`, no type/cardinality findings for the example. Other repository documents may produce findings. |
+| `graph_integrity` | `{"checks":["dangling","untyped_references"]}` | No unresolved or untyped links in the example; inspect source, target, heading and `body_line` for findings elsewhere in the selected corpus. |
 
 Removing the link should produce an `error` cardinality finding for the requirement. Changing the anchor's type should produce a target-type warning. Type violations do not remove edges; cardinality findings use the invariant's severity. The `profile_violations` filter includes both kinds of checks.
 
-For `graph_integrity`, `profile_loaded: false` can mean no profile, invalid-discovery fallback, or a loaded profile with neither relationships nor invariants. Check stderr and the actual executable/root before treating zero findings as success. The strict `validate_doc` report instead marks any successfully validated profile as loaded, including one that only declares concept types.
+For `graph_integrity`, `profile_loaded: false` means the default fallback is in use, either because no profile was found or automatic discovery could not load it. A successfully loaded profile reports `true` even if it defines only concept types or has no relationships/invariants. Such a profile also enables untyped-reference warnings. Check stderr and the actual executable/root before treating zero findings as success. Strict `validate_doc` likewise marks a successfully validated profile as loaded and additionally requires a non-empty canonical concept vocabulary.
 
 **Document conformance and graph validation are distinct checks.** Current MCP `validate_doc` combines them by default with `type: all`; focused selections are `doc`, `profile` and `graph`, and `docs` remains a `doc` alias. The strict shared checker sets `isError` for blocking findings or incomplete execution. A loaded profile supplies canonical types; optional `known_types` further restricts explicit doc/docs validation for one file or the corpus. With an absent optional profile, all/graph adds a nonblocking `PROFILE_MISSING` warning pointing to `type: doc` for intentional document-only work. `graph_integrity` remains a separate graph-inspection tool. Inspect the installed tool schema before using newer parameters.
 
@@ -136,6 +139,8 @@ okf-mcp --validate --path docs --profile .okf-profile.yaml --enable-hidden
 ```
 
 `--validate` checks every applicable document and graph rule. The explicit profile in this example is required and supplies canonical types, endpoint restrictions and cardinality invariants. Without an explicit profile, a missing automatically discovered file permits document/inventory/dangling checks and discloses unavailable profile checks. Add `--require-profile` when absence must fail. Existing malformed profiles never trigger a successful fallback. Document warnings and required graph findings fail the command: exit `0` for complete applicable success, `1` for violations and `2` for inability to complete. JSON reports include profile state and executed/skipped checks.
+
+Dangling warnings are blocking with or without a profile. Untyped-reference warnings are nonblocking and run only with a loaded profile; their warning count alone does not fail CLI or MCP validation. Graph link findings include an optional `body_line`, counting from the first line after frontmatter; text reports explicitly label this as a body line. Document-only and profile-only validation do not run these graph checks.
 
 For a narrower task, `--validate-docs` checks document/reserved-file conformance, `--validate-profile` requires and checks only the strict profile, and `--validate-graph` checks indexability and applicable relationships without requiring titles, descriptions or tags. Only an absent automatically discovered profile is optional in docs/all/graph modes; an explicit missing or existing malformed profile still fails. The modes are mutually exclusive.
 

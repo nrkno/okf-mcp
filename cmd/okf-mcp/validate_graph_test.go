@@ -35,6 +35,8 @@ type graphCLIReport struct {
 		File     string `json:"file"`
 		Target   string `json:"target"`
 		Heading  string `json:"heading"`
+		Line     int    `json:"line"`
+		BodyLine int    `json:"body_line"`
 		Message  string `json:"message"`
 		Blocking bool   `json:"blocking"`
 	} `json:"findings"`

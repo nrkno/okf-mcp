@@ -344,11 +344,44 @@ func TestDefault(t *testing.T) {
 	if p == nil {
 		t.Fatal("Default() returned nil")
 	}
+	if !p.IsDefault() {
+		t.Error("Default() must identify the domain-neutral fallback")
+	}
+	var absent *Profile
+	if !absent.IsDefault() {
+		t.Error("nil profile must identify the domain-neutral fallback")
+	}
 	if len(p.Relationships) != 0 {
 		t.Errorf("Default() relationships = %d, want 0", len(p.Relationships))
 	}
 	if len(p.Invariants) != 0 {
 		t.Errorf("Default() invariants = %d, want 0", len(p.Invariants))
+	}
+}
+
+func TestLoadedProfileIsNotDefault(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		yaml string
+		load func(string) (*Profile, error)
+	}{
+		{name: "empty", yaml: "version: \"1.0\"\n", load: Load},
+		{name: "concept only", yaml: "version: \"1.0\"\nconcept_types:\n  - name: Note\n", load: Load},
+		{name: "strict concept only", yaml: "version: \"1.0\"\nconcept_types:\n  - name: Note\n", load: LoadStrict},
+		{name: "strict full", yaml: strictProfile, load: LoadStrict},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			path := writeProfile(t, t.TempDir(), "profile.yaml", tc.yaml)
+			p, err := tc.load(path)
+			if err != nil {
+				t.Fatalf("load profile: %v", err)
+			}
+			if p.IsDefault() {
+				t.Error("a loaded profile must remain defined regardless of relationship count")
+			}
+		})
 	}
 }
 
@@ -525,5 +558,3 @@ invariants: []
 		t.Error("expected nil for missing concept type")
 	}
 }
-
-
