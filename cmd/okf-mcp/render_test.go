@@ -47,6 +47,7 @@ type renderCLIExport struct {
 	} `json:"dangling"`
 	UnindexedFiles []string `json:"unindexed_files"`
 	ReservedFiles  []string `json:"reserved_files"`
+	ExcludedDirs   []string `json:"excluded_directories"`
 }
 
 func renderCLIRun(t *testing.T, bin, dir string, args ...string) (stdout, stderr string, exit int) {

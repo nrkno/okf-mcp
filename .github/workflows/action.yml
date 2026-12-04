@@ -39,7 +39,9 @@ jobs:
       - name: Create an isolated documentation fixture
         shell: bash
         run: |
-          mkdir -p .action-fixture/docs
+          mkdir -p .action-fixture/docs/node_modules/pkg
+          printf '# Third-party readme\n' > .action-fixture/docs/node_modules/pkg/README.md
+          ln -s . .action-fixture/docs/node_modules/node_modules
           cat > .action-fixture/.okf-profile.yaml <<'YAML'
           name: action-check
           version: '1.0'

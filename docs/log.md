@@ -3,12 +3,14 @@ type: Log
 title: Documentation Change Log
 description: Chronological record of changes to the docs/ bundle for plattform-okf-mcp.
 tags: [changelog, log, okf, multi-bundle]
-timestamp: 2026-12-04T00:00:00+01:00
+timestamp: 2026-12-04T11:23:00+01:00
 ---
 
 # Directory Update Log
 
 ## 2026-12-04
+
+**Update**: [CI Documentation Validation](/docs/ci-validation.md), [Configuration](/docs/configuration.md), [Architecture](/docs/architecture.md), [Documentation Graph Rendering](/docs/graph-rendering.md), [MCP Tools Reference](/docs/tools.md), `AGENTS.md` — Prune dependency and explicitly excluded directory names before traversal or symlink inspection; share policy across indexing, validation and rendering, disclose observed exclusions and incomplete checks, and preserve dangling-reference enforcement and strict input safety.
 
 **Update**: [CI Documentation Validation](/docs/ci-validation.md), [MCP Tools Reference](/docs/tools.md), [Configuring an OKF Profile](/docs/okf-profile.md), [OKF Profile Format](/docs/okf-profile-format.md), `AGENTS.md` — Report authored untyped concept references as nonblocking warnings when a profile is loaded, retain blocking dangling warnings with or without a profile, and expose explicit body-line locations for graph link findings. Distinguish loaded concept-only profiles from the navigation fallback, document executed/skipped checks and inspection filters, and preserve intentional untyped reading links and focused document/profile validation.
 

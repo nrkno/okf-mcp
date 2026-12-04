@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -41,6 +42,7 @@ type Options struct {
 	RequireProfile bool
 	KnownTypes     []string // optional additional vocabulary restriction in documents mode
 	EnableHidden   bool
+	ExcludeDirs    []string
 }
 
 // Finding is an actionable diagnostic. Blocking is independent of the label:
@@ -98,7 +100,9 @@ type Report struct {
 	TypeVocabularyChecked bool             `json:"type_vocabulary_checked"`
 	InputSHA256           string           `json:"input_sha256,omitempty"`
 	Files                 []string         `json:"files"`
+	ExcludedDirectories   []string         `json:"excluded_directories,omitempty"`
 	ChecksCompleted       []string         `json:"checks_completed"`
+	ChecksNotCompleted    []string         `json:"checks_not_completed,omitempty"`
 	ChecksSkipped         []SkippedCheck   `json:"checks_skipped"`
 	Findings              []Finding        `json:"findings"`
 	InvariantMatches      []InvariantMatch `json:"invariant_matches"`
@@ -121,6 +125,7 @@ func (r Report) ExitCode() int {
 func Incomplete(opts Options, err error) Report {
 	r := newReport(opts)
 	r.fail(err)
+	r.markIncompleteChecks()
 	return r
 }
 
@@ -159,6 +164,36 @@ func (r *Report) fail(err error) {
 	r.add(Finding{Code: "INCOMPLETE", Severity: "error", Message: err.Error(), Blocking: true})
 }
 
+// markIncompleteChecks discloses selected checks without a completed result.
+func (r *Report) markIncompleteChecks() {
+	if r.Complete {
+		return
+	}
+	checks := []string{"profile"}
+	switch r.Mode {
+	case All, Documents:
+		checks = append(checks, "documents", "type_vocabulary")
+	case Graph:
+		checks = append(checks, "indexability", "type_vocabulary")
+	case Profile:
+	default:
+		return
+	}
+	if r.Mode == All || r.Mode == Graph {
+		checks = append(checks, "inventory", "dangling", "profile_violations",
+			"invariants", "orphans", "superseded_deps", "untyped_references")
+	}
+	checks = append(checks, "unchanged_inputs")
+	for _, check := range checks {
+		if slices.Contains(r.ChecksCompleted, check) || slices.ContainsFunc(r.ChecksSkipped, func(s SkippedCheck) bool {
+			return s.Check == check
+		}) {
+			continue
+		}
+		r.ChecksNotCompleted = append(r.ChecksNotCompleted, check)
+	}
+}
+
 type input struct {
 	data []byte
 	info fs.FileInfo
@@ -167,8 +202,9 @@ type input struct {
 // Run evaluates immutable captured bytes and then checks the original inputs
 // again. No success is returned on a changed inventory, changed file, read
 // error, missing indexed file, or unrecognized graph finding.
-func Run(ctx context.Context, opts Options) Report {
-	r := newReport(opts)
+func Run(ctx context.Context, opts Options) (r Report) {
+	r = newReport(opts)
+	defer r.markIncompleteChecks()
 	if opts.Mode != All && opts.Mode != Documents && opts.Mode != Profile && opts.Mode != Graph {
 		r.fail(fmt.Errorf("unknown validation mode %q", opts.Mode))
 		return r
@@ -266,8 +302,8 @@ func Run(ctx context.Context, opts Options) Report {
 		return r
 	}
 	r.Scope = displayPath(root, scope)
-	scanOpts := scanner.ScanOptions{EnableHidden: opts.EnableHidden, RequireRegular: true}
-	files, docPaths, err := inventory(root, scope, scanOpts)
+	scanOpts := scanner.ScanOptions{EnableHidden: opts.EnableHidden, RequireRegular: true, ExcludeDirs: opts.ExcludeDirs}
+	files, docPaths, excluded, err := inventory(root, scope, scanOpts)
 	if err != nil {
 		r.fail(err)
 		return r
@@ -277,6 +313,7 @@ func Run(ctx context.Context, opts Options) Report {
 		return r
 	}
 	r.Files = files
+	r.ExcludedDirectories = excluded
 	r.Summary.Files = len(files)
 	r.Summary.Documents = len(docPaths)
 	r.Summary.Reserved = len(files) - len(docPaths)
@@ -418,7 +455,7 @@ func Run(ctx context.Context, opts Options) Report {
 			r.ChecksCompleted = append(r.ChecksCompleted, "dangling", "orphans")
 		}
 	}
-	if err := unchanged(ctx, root, scope, scanOpts, files, inputs, profilePath, profileInput, profileMissing, singleFile); err != nil {
+	if err := unchanged(ctx, root, scope, scanOpts, files, excluded, inputs, profilePath, profileInput, profileMissing, singleFile); err != nil {
 		r.fail(err)
 		return r
 	}
@@ -463,10 +500,19 @@ func checkScope(root, scope string, singleFile bool) error {
 	return nil
 }
 
-func inventory(root, scope string, opts scanner.ScanOptions) ([]string, map[string]bool, error) {
+func inventory(root, scope string, opts scanner.ScanOptions) ([]string, map[string]bool, []string, error) {
+	relScope, err := filepath.Rel(root, scope)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	for _, part := range strings.Split(relScope, string(filepath.Separator)) {
+		if opts.ExcludesDir(part) {
+			return nil, nil, nil, fmt.Errorf("validation path selects an excluded directory: %s", scope)
+		}
+	}
 	result, err := scanner.ScanAll(scope, opts)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	paths := make([]string, 0, len(result.Docs)+len(result.Reserved))
 	docs := make(map[string]bool, len(result.Docs))
@@ -474,7 +520,7 @@ func inventory(root, scope string, opts scanner.ScanOptions) ([]string, map[stri
 		for _, path := range group {
 			rel, err := filepath.Rel(root, path)
 			if err != nil {
-				return nil, nil, err
+				return nil, nil, nil, err
 			}
 			paths = append(paths, rel)
 		}
@@ -482,12 +528,17 @@ func inventory(root, scope string, opts scanner.ScanOptions) ([]string, map[stri
 	for _, path := range result.Docs {
 		rel, err := filepath.Rel(root, path)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 		docs[rel] = true
 	}
+	var excluded []string
+	for _, path := range result.ExcludedDirs {
+		excluded = append(excluded, displayPath(root, path))
+	}
 	sort.Strings(paths)
-	return paths, docs, nil
+	sort.Strings(excluded)
+	return paths, docs, excluded, nil
 }
 
 func readInput(path string) (input, error) {
@@ -530,7 +581,7 @@ func unchangedProfile(path string, original input, missing bool) error {
 	return nil
 }
 
-func unchanged(ctx context.Context, root, scope string, opts scanner.ScanOptions, files []string, original map[string]input, profilePath string, profileInput input, profileMissing, singleFile bool) error {
+func unchanged(ctx context.Context, root, scope string, opts scanner.ScanOptions, files, excluded []string, original map[string]input, profilePath string, profileInput input, profileMissing, singleFile bool) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -540,9 +591,12 @@ func unchanged(ctx context.Context, root, scope string, opts scanner.ScanOptions
 	if err := checkScope(root, scope, singleFile); err != nil {
 		return err
 	}
-	current, _, err := inventory(root, scope, opts)
+	current, _, currentExcluded, err := inventory(root, scope, opts)
 	if err != nil {
 		return err
+	}
+	if !slices.Equal(excluded, currentExcluded) {
+		return fmt.Errorf("excluded directory inventory changed during validation")
 	}
 	if len(current) != len(files) {
 		return fmt.Errorf("file inventory changed during validation")

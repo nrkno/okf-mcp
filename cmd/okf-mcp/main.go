@@ -1032,7 +1032,15 @@ func main() {
 	flag.Var(&renderRelationships, "render-relationship", "Exact relationship names, comma-separated or repeated; includes untyped (requires --render)")
 	requireProfile := flag.Bool("require-profile", false, "Require a valid profile; never skip profile-dependent checks when absent")
 	validatePath := flag.String("path", ".", "Validation or rendering corpus directory within cwd (links remain relative to cwd)")
-	enableHidden := flag.Bool("enable-hidden", false, "Traverse hidden directories (except .git, .hg, .svn)")
+	var excludeDirs []string
+	flag.Func("exclude-dir", "Exclude an exact directory basename at any depth (repeatable; node_modules is always excluded)", func(name string) error {
+		if err := scanner.ValidateExcludeDir(name); err != nil {
+			return err
+		}
+		excludeDirs = append(excludeDirs, name)
+		return nil
+	})
+	enableHidden := flag.Bool("enable-hidden", false, "Traverse hidden directories (except .git, .hg, .svn and excluded names)")
 	profileFlag := flag.String("profile", "", "Path to an OKF relationship profile YAML file")
 	format := flag.String("format", "text", "Validation report format: text (stderr) or json (stdout)")
 	timeout := flag.Duration("timeout", 30*time.Second, "Maximum validation or rendering duration (positive duration)")
@@ -1066,7 +1074,7 @@ func main() {
 		{*validateProfile, checker.Profile}, {*validateGraph, checker.Graph},
 	}
 	count := 0
-	opts := checker.Options{Root: cwd, Path: *validatePath, Profile: *profileFlag, EnableHidden: *enableHidden, RequireProfile: *requireProfile}
+	opts := checker.Options{Root: cwd, Path: *validatePath, Profile: *profileFlag, EnableHidden: *enableHidden, RequireProfile: *requireProfile, ExcludeDirs: excludeDirs}
 	for _, mode := range modes {
 		if mode.selected {
 			count++
@@ -1125,7 +1133,7 @@ func main() {
 
 	fmt.Fprintf(os.Stderr, "okf-mcp: serving %s\n", cwd)
 
-	idx = index.New(cwd, scanner.ScanOptions{EnableHidden: *enableHidden}, prof)
+	idx = index.New(cwd, scanner.ScanOptions{EnableHidden: *enableHidden, ExcludeDirs: excludeDirs}, prof)
 	validationProfilePath = *profileFlag
 
 	s := server.NewMCPServer("okf-mcp", "1.0.0",
@@ -1136,7 +1144,7 @@ func main() {
 				"Then use `list_docs` (each entry tagged with `bundle`), `list_tags` to discover topics, `get_doc(topic, tags?)` to retrieve a document (scored by title/tag/description match), "+
 				"`validate_doc(type=all|doc|profile|graph)` to validate with explicit status and isError on failure; all is the default and runs every applicable check. A missing optional profile produces a warning; use type=doc for intentional document-only validation, or require_profile=true when profile-backed rules are mandatory. docs is an alias for doc. Use `get_log` for change log entries (each tagged with its source `log.md` path). "+
 				"For graph work, use `graph_search` to discover concept paths by topic, `graph_concept` to inspect a known concept and its relationship types, `graph_relationships` for direct one-hop edges, `graph_trace` for transitive upstream/downstream chains, and `graph_context` to retrieve a bounded neighborhood for reasoning without loading the whole corpus. Use `graph_integrity` to find structural graph defects and `graph_coverage` to check whether concepts of one type reach concepts of another. Relationship types come from the active profile; if the vocabulary is unfamiliar, inspect `graph_concept` or `graph_relationships` rather than guessing type names. "+
-				"The server is launched with `--enable-hidden` to include dot-directories like `.opencode/`; VCS internals (`.git`, `.hg`, `.svn`) are always skipped.",
+				"The server is launched with `--enable-hidden` to include dot-directories like `.opencode/`; VCS internals (`.git`, `.hg`, `.svn`) and `node_modules` are always skipped; configured `--exclude-dir` names are also excluded from navigation and validation.",
 		),
 	)
 	s.AddTool(listTagsTool, listTagsHandler)

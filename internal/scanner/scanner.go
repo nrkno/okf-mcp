@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -27,20 +28,38 @@ var vcsDirs = map[string]bool{
 
 // ScanOptions controls optional scanner behaviour.
 type ScanOptions struct {
-	EnableHidden   bool // traverse hidden directories (except VCS internals)
-	RequireRegular bool // reject non-regular Markdown inputs and symlinked directories
+	EnableHidden   bool     // traverse hidden directories (except VCS internals)
+	RequireRegular bool     // reject non-regular Markdown inputs and symlinked directories
+	ExcludeDirs    []string // additional exact directory names, at any depth
+}
+
+// ValidateExcludeDir rejects ambiguous paths and Markdown filenames. Names are
+// literal, case-sensitive basenames, not patterns or paths.
+func ValidateExcludeDir(name string) error {
+	if strings.TrimSpace(name) == "" || name == "." || name == ".." ||
+		strings.ContainsAny(name, "/\\:\x00\r\n,") || filepath.Ext(name) == ".md" {
+		return fmt.Errorf("invalid excluded directory name %q (use a non-Markdown basename)", name)
+	}
+	return nil
+}
+
+// ExcludesDir identifies dependency and explicitly excluded directory names.
+func (opts ScanOptions) ExcludesDir(name string) bool {
+	return name == "node_modules" || slices.Contains(opts.ExcludeDirs, name)
 }
 
 // ScanResult holds the results of a full directory scan.
 type ScanResult struct {
-	Docs     []string // absolute paths of indexable .md files
-	Reserved []string // absolute paths of reserved files (index.md, log.md)
+	Docs         []string // absolute paths of indexable .md files
+	Reserved     []string // absolute paths of reserved files (index.md, log.md)
+	ExcludedDirs []string // absolute paths of pruned dependency/custom entries
 }
 
 // ScanAll walks dir recursively and returns both indexable and reserved file
 // paths in a ScanResult.
 //
 // Skip rules (applied in order):
+//  0. Dependency and configured directory names are pruned before symlink checks.
 //  1. VCS-internal directories (.git, .hg, .svn) are always skipped (I-19).
 //     Other hidden directories are skipped unless opts.EnableHidden is true (I-5).
 //  2. Reserved filenames (index.md, log.md) are collected in Reserved, not Docs (I-4).
@@ -51,6 +70,11 @@ type ScanResult struct {
 // Returns an empty ScanResult, nil when dir exists but contains no matching files.
 func ScanAll(dir string, opts ScanOptions) (ScanResult, error) {
 	var result ScanResult
+	for _, name := range opts.ExcludeDirs {
+		if err := ValidateExcludeDir(name); err != nil {
+			return result, err
+		}
+	}
 
 	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -58,6 +82,16 @@ func ScanAll(dir string, opts ScanOptions) (ScanResult, error) {
 		}
 
 		name := d.Name()
+
+		// Prune directory names before reading their descendants or following
+		// any target metadata. A matching symlink is outside the corpus too.
+		if path != dir && opts.ExcludesDir(name) && (d.IsDir() || d.Type()&fs.ModeSymlink != 0) {
+			result.ExcludedDirs = append(result.ExcludedDirs, path)
+			if d.IsDir() {
+				return fs.SkipDir
+			}
+			return nil
+		}
 
 		// Rule 1: VCS internals always skipped; other hidden dirs skipped unless EnableHidden is set (I-5, I-19).
 		if d.IsDir() && strings.HasPrefix(name, ".") {

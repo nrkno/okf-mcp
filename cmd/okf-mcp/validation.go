@@ -101,6 +101,12 @@ func writeValidationReport(report checker.Report, format string, stdout, stderr 
 	} else {
 		fmt.Fprintln(&out, "No profile loaded; see skipped checks for unavailable profile rules.")
 	}
+	for _, path := range report.ExcludedDirectories {
+		fmt.Fprintf(&out, "Excluded directory: %q\n", path)
+	}
+	if len(report.ChecksNotCompleted) > 0 {
+		fmt.Fprintf(&out, "Checks not completed: %s\n", strings.Join(report.ChecksNotCompleted, ", "))
+	}
 	for _, skipped := range report.ChecksSkipped {
 		fmt.Fprintf(&out, "Skipped check %s: %s\n", skipped.Check, skipped.Reason)
 	}

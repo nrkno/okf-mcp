@@ -3,7 +3,7 @@ type: Architecture
 title: Architecture
 description: Internal structure of okf-mcp — packages, design invariants, the weighted scoring model used by get_doc, the multi-bundle support (--enable-hidden, bundle field, multi-log aggregation), and the graph projection and exports over OKF documents (--profile, relationship classification, link extraction, --render).
 tags: [architecture, scanner, parser, index, matcher, validator, logparser, graph, linkextract, profile, mcp, scoring, multi-bundle, hidden, projection, rendering]
-timestamp: 2026-12-03T16:22:40Z
+timestamp: 2026-12-04T11:23:00+01:00
 ---
 
 # Architecture
@@ -20,22 +20,23 @@ The binary is structured as eleven internal packages under `internal/`, wired to
 
 Walks a directory tree using `filepath.WalkDir` and returns the absolute paths of all candidate `.md` files. Applies skip rules before returning any path:
 
-1. VCS-internal directories (`.git`, `.hg`, `.svn`) are **always** skipped (I-19). Other directories whose name starts with `.` are skipped unless `ScanOptions.EnableHidden` is true (I-5, I-18). When the flag is off, behavior is byte-identical to pre-flag behavior.
+1. VCS-internal directories (`.git`, `.hg`, `.svn`) are **always** skipped (I-19). Other directories whose name starts with `.` are skipped unless `ScanOptions.EnableHidden` is true (I-5, I-18). Independently, dependency/custom directory names are pruned before traversal or symlink inspection.
 2. Files named exactly `index.md` or `log.md` are collected as reserved files, not indexable docs (I-4, I-8).
 3. Files whose extension is not `.md` are skipped.
 
-`ScanOptions` controls hidden-directory traversal and strict file-kind checks for CLI validation and rendering:
+`ScanOptions` controls directory exclusions, hidden-directory traversal and strict file-kind checks for CLI/MCP validation and rendering:
 
 ```go
 type ScanOptions struct {
     EnableHidden   bool // traverse hidden directories (except VCS internals)
     RequireRegular bool // reject non-regular Markdown inputs and symlinked directories
+    ExcludeDirs    []string // additional exact directory basenames
 }
 ```
 
-The VCS always-skip list is hard-coded in the scanner — it is a structural safety guard, not a policy knob users can override. CLI and MCP corpus validation and graph capture set `RequireRegular`; ordinary MCP navigation retains its existing scan behavior. Strict scans reject Markdown symlinks (including reserved names), directory symlinks and non-regular Markdown files. Non-Markdown symlinks to non-directory targets, or with missing targets, are excluded from the inventory. The scanner checks only target metadata to distinguish directories, never traverses a linked directory or reads a linked file's contents, and fails if the target kind cannot be determined for another reason. Selected profile and resource checks retain their own symlink restrictions.
+The VCS always-skip list is hard-coded in the scanner — it is a structural safety guard, not a policy knob users can override. CLI and MCP corpus validation and graph capture set `RequireRegular`; ordinary MCP navigation retains its existing scan behavior. `node_modules` is always pruned at any descendant depth. Additional literal, case-sensitive directory names configured via `--exclude-dir` are shared by indexing, validation and rendering. Pruned real directories and matching symlinks are recorded without inspecting targets; direct selection inside them is rejected by validation/capture. Strict scans reject Markdown symlinks (including reserved names), directory symlinks and non-regular Markdown files. Non-Markdown symlinks to non-directory targets, or with missing targets, are excluded from the inventory. The scanner checks only target metadata to distinguish directories, never traverses a linked directory or reads a linked file's contents, and fails if the target kind cannot be determined for another reason. Selected profile and resource checks retain their own symlink restrictions.
 
-Two entry points: `ScanAll(dir, opts)` returns both indexable and reserved file paths; `Scan(dir)` returns only indexable files and passes `ScanOptions{}` (flag off — backward-compatible wrapper).
+Two entry points: `ScanAll(dir, opts)` returns both indexable and reserved file paths; `Scan(dir)` returns only indexable files and passes `ScanOptions{}` (hidden traversal off and default dependency exclusion active).
 
 ### `internal/parser`
 
@@ -85,9 +86,9 @@ Checks OKF markdown files for frontmatter conformance. Used by both the `validat
 
 Runs the native blocking validation contract. `Run(ctx, opts)` selects all, document, profile or graph checks and returns a versioned `Report`; its `ExitCode()` maps complete success to `0`, violations to `1`, and inability to complete to `2`.
 
-The checker loads any selected profile strictly, inventories every selected Markdown file independently of parsing, captures input bytes and reuses the parser/validator/index/graph implementation. Complete validation combines document errors/warnings with required dangling checks and, when a profile is available, endpoint/cardinality checks. Orphan and superseded-dependency findings are nonblocking advisories. The `blocking` flag determines failure. Focused modes retain their concern and prerequisites. Missing automatic discovery is optional for all/docs/graph; explicit paths, profile-only mode and `RequireProfile` require a profile. `checks_skipped` makes unavailable profile checks explicit, while an existing malformed profile still fails. MCP `validate_doc` invokes the same checker, defaults to all, and accepts focused `doc` (or `docs`), profile and graph selections. It returns tool-level `isError` for violations/incomplete results. The MCP adapter adds a nonblocking `PROFILE_MISSING` warning for an absent optional profile in all/graph results, pointing to `type: doc` for intentional document-only validation; CLI reports and explicit doc/docs selection omit that warning.
+The checker loads any selected profile strictly, inventories every selected Markdown file independently of parsing, captures input bytes and reuses the parser/validator/index/graph implementation. Complete validation combines document errors/warnings with required dangling checks and, when a profile is available, endpoint/cardinality checks. Orphan and superseded-dependency findings are nonblocking advisories. The `blocking` flag determines failure. Focused modes retain their concern and prerequisites. Missing automatic discovery is optional for all/docs/graph; explicit paths, profile-only mode and `RequireProfile` require a profile. `checks_skipped` makes unavailable profile checks explicit; `checks_not_completed` identifies selected checks without completed results after an early failure, while an existing malformed profile still fails. MCP `validate_doc` invokes the same checker, defaults to all, and accepts focused `doc` (or `docs`), profile and graph selections. It returns tool-level `isError` for violations/incomplete results. The MCP adapter adds a nonblocking `PROFILE_MISSING` warning for an absent optional profile in all/graph results, pointing to `type: doc` for intentional document-only validation; CLI reports and explicit doc/docs selection omit that warning.
 
-Before success, the checker verifies that the profile, file inventory and file contents still match the captured inputs. It also captures/rechecks existence and metadata for ordinary resource links, without reading resource contents. The input digest includes portable resource path/existence/kind observations. This is captured-byte evaluation with observed before/after consistency checks, not an atomic filesystem snapshot or a guarantee against edits after the run; CI should validate an immutable checkout. Reports include `mode`, `complete`, `checks_completed`, scope, file counts, input digest, findings and invariant match counts. No MCP subprocess, response parser or parallel vocabulary list is needed. `cmd/okf-mcp/validation.go` handles text/JSON output and the deadline, with at most two active workers per process. The deadline includes admission wait, and timed-out workers retain capacity until they return. Checker/index/graph boundaries cooperate with cancellation; synchronous reads and parsing cannot be forcibly interrupted. See [CI Documentation Validation](/docs/ci-validation.md) for the public contract and migration.
+Before success, the checker verifies that the profile, selected file inventory, observed excluded-directory list and file contents still match the captured inputs. It also captures/rechecks existence and metadata for ordinary resource links, without reading resource contents. The input digest includes portable resource path/existence/kind observations. This is captured-byte evaluation with observed before/after consistency checks, not an atomic filesystem snapshot or a guarantee against edits after the run; CI should validate an immutable checkout. Reports include `mode`, `complete`, `checks_completed`, scope, file counts, input digest, findings and invariant match counts. No MCP subprocess, response parser or parallel vocabulary list is needed. `cmd/okf-mcp/validation.go` handles text/JSON output and the deadline, with at most two active workers per process. The deadline includes admission wait, and timed-out workers retain capacity until they return. Checker/index/graph boundaries cooperate with cancellation; synchronous reads and parsing cannot be forcibly interrupted. See [CI Documentation Validation](/docs/ci-validation.md) for the public contract and migration.
 
 `CaptureGraph(ctx, opts)` uses the same scope, input, profile and resource helpers to return a `GraphSnapshot` for export. It captures the graph and sorted file inventories, records unindexed and reserved Markdown separately, and rechecks observed inputs before returning. It accepts empty graphs and does not call document validators or graph integrity evaluation. Missing metadata, unknown concept types and graph rule violations can therefore remain visible; recognized malformed YAML, an invalid profile, I/O failures and changing inputs prevent a snapshot from being returned. `Run` retains its independent validation and exit contract.
 
@@ -176,7 +177,7 @@ The thirty-one invariants are the correctness contracts the implementation uphol
 | I-15 | `parser.DetectFrontmatter` is the single source of truth for frontmatter detection — used by both `Parse` and the validator. |
 | I-16 | `ValidateReserved` checks E3 structure and log N2/N3 notifications (E0 on read failure); `ValidateDoc` applies E0/E1/E2/W1–W4/N1. |
 | I-17 | Every document response (`list_docs`, `get_doc`, `get_index` leaf) includes a `bundle` field: the relative path to the nearest ancestor directory containing `index.md`, or the file's immediate parent directory if no ancestor has one. |
-| I-18 | `--enable-hidden` defaults to off. When off, the scanner behavior is byte-identical to pre-flag behavior (all dot-dirs skipped). |
+| I-18 | `--enable-hidden` defaults to off. When off, all dot-dirs are skipped; dependency/custom exclusions apply independently. |
 | I-19 | VCS directories (`.git`, `.hg`, `.svn`) are always skipped regardless of `--enable-hidden`. |
 | I-20 | Every node and edge in the graph is derived from an OKF source document. No graph mutation API exists. |
 | I-21 | Two consecutive `Rebuild`s on identical documents and local resource state produce identical graph output (same nodes, same edges, same ordering). |

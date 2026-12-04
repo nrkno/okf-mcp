@@ -490,7 +490,7 @@ func writeViewDiagnostics(ctx context.Context, out *strings.Builder, d document,
 	for _, group := range []struct {
 		name  string
 		paths []string
-	}{{"unindexed", d.UnindexedFiles}, {"reserved", d.ReservedFiles}} {
+	}{{"unindexed", d.UnindexedFiles}, {"reserved", d.ReservedFiles}, {"excluded_directory", d.ExcludedDirs}} {
 		for _, path := range group.paths {
 			if err := ctx.Err(); err != nil {
 				return err
