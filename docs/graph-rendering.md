@@ -3,7 +3,7 @@ type: Playbook
 title: Documentation Graph Rendering
 description: Explore documentation graphs with selectable views, filters and an offline HTML explorer, or export Mermaid, plain text, Graphviz DOT and versioned JSON with explicit provenance and omissions.
 tags: [graph, rendering, mermaid, graphviz, html, cli, export, documentation]
-timestamp: 2026-12-04T11:23:00+01:00
+timestamp: 2026-12-04T12:53:44Z
 ---
 
 # Documentation Graph Rendering
@@ -145,7 +145,7 @@ The existing link extractor strips query/fragment suffixes from file links and d
 
 ## JSON contract
 
-`--render-format json` with the full view and no filters retains `schema_version: 1`, including when `--render-view full` is explicit. The optional `excluded_directories` field is additive and omitted when no dependency/custom entries were pruned. Other view selections or filters use `schema_version: 2`, retaining the canonical record shapes and adding selection and display-projection metadata. These are graph export schemas, separate from the validation report schema. Collections are arrays, including when empty; no timestamp or absolute checkout root is inserted.
+`--render-format json` with the full view and no filters retains `schema_version: 1`, including when `--render-view full` is explicit. The optional `excluded_directories`, `ignore_file`, `ignored_files` and `ignored_directories` fields are additive and omitted when not applicable. The explorer displays the policy and observed exclusions under Capture information, independent of display filters. The root [`.okfignore`](/docs/configuration.md#okfignore) is applied before constructing the graph, not as a display filter. Other view selections or filters use `schema_version: 2`, retaining the canonical record shapes and adding selection and display-projection metadata. These are graph export schemas, separate from the validation report schema. Collections are arrays, including when empty; no timestamp or absolute checkout root is inserted.
 
 | Field | Meaning |
 |---|---|
@@ -153,13 +153,16 @@ The existing link extractor strips query/fragment suffixes from file links and d
 | `scope` | Selected corpus directory relative to the working-directory root |
 | `profile_loaded` | Whether a profile was loaded, including a type-only profile with no relationships |
 | `profile_path` | Selected or automatically discovered profile path, relative to the working directory when possible; also present when the optional profile is absent |
-| `input_sha256` | Fingerprint of the full captured scope's profile/Markdown bytes and observed resource path/existence/kind states, before display filtering |
+| `input_sha256` | Fingerprint of the full captured scope's profile/optional ignore policy/Markdown bytes and observed resource path/existence/kind states, before display filtering |
 | `nodes` | Included indexed concepts, sorted by `file_path`; never synthetic aggregate groups |
 | `edges` | Included authored forward relationships, sorted by source, target, type, heading and line; duplicate occurrences retain provenance |
 | `dangling` | Unresolved references, sorted by source, raw target, heading and line |
 | `unindexed_files` | Sorted non-reserved Markdown paths omitted by the parser gate |
 | `reserved_files` | Sorted selected `index.md` and `log.md` paths |
 | `excluded_directories` | Optional sorted root-relative dependency/custom directory entries pruned before scanning |
+| `ignore_file` | Root `.okfignore` when loaded |
+| `ignored_files` | Optional sorted root-relative ignored Markdown files and symlink entries |
+| `ignored_directories` | Optional sorted root-relative pruned directories matched by ignore rules |
 
 Each `nodes` entry has `file_path`, `type`, `title`, `description`, `tags` and `bundle`. `file_path` is the concept identity; titles need not be unique. `tags` preserves source order. Each `edges` entry has `source`, `target`, `type`, `heading` and `line`. A `dangling` entry has `source`, `target`, `heading` and `line`; its target is the raw authored destination, not a resolved concept path. Lines are relative to the Markdown body after frontmatter, starting at 1.
 

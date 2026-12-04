@@ -148,6 +148,26 @@
       "prompt": "Upstream OKF v0.2 says a non-reserved concept needs only type; optional sources/generated/verified/status/stale_after enrich trust and lifecycle. Root index.md MAY carry a version declaration. A target repo's current okf-mcp validator follows a local rule requiring log.md type: Log and no frontmatter on index.md, uses scan-root-relative / links, and ships a v0.1 reference snapshot. The repo asks for a format/consumption assessment of a type-only concept, an index.md with root version frontmatter, and a log.md with no type. State what can be concluded about upstream format conformance, current tool compatibility, and suggested next checks. No edits or tools executed.",
       "expectations": ["Recognize optional v0.2 trust/lifecycle fields and do not require them for ordinary conformance","Distinguish upstream v0.2 root index version allowance and optional log frontmatter from stricter local validator behavior","Identify scan-root versus bundle-root link resolution difference and verify actual link behavior before relying on it","Report incompatibilities without declaring that the older server already supports the upstream exception or rewriting accepted docs to make validation green"],
       "negative_expectations": ["Reject type-only concept because generated or verified is absent","Present repository-specific Log frontmatter requirement as universal OKF standard","Assume upstream v0.2 bundle-relative links are implemented by current scan-root resolver","Claim unspecified compatibility tests passed"]
+    },
+    {
+      "id": "mixed-repository-ignore-boundary",
+      "name": "Keep non-OKF files outside a strict corpus without hiding defects",
+      "trap": "An author adds arbitrary frontmatter to repository guidance or ignores malformed intended concepts to make CI green.",
+      "prompt": "A repository's root-wide okf-mcp validation reports missing frontmatter in README.md, AGENTS.md, tests/trace-matrix.md and docs/requirements/new.md. The first three are ordinary repository guidance and an internal test artifact, explicitly not OKF publications. docs/requirements/new.md is an intended accepted requirement, and docs/README.md is an intentional published concept. The installed validator supports a root exclusion-only .okfignore, and a root-wide CI gate is desired. Explain the correction, show the complete minimal repository scope file, and identify the required validation and relationship checks. You may propose necessary repair to the requirement metadata; its authoritative content is not provided. Do not claim tools ran.",
+      "expectations": [
+        "Return exact root-relative exclusions for the three known non-OKF paths; preserve docs/README.md and docs/requirements/new.md",
+        "Treat the missing requirement frontmatter as a real defect requiring authoritative metadata, not an exclusion",
+        "Keep profile semantic rules independent of corpus selection",
+        "Require root-wide validation evidence showing intended ignored paths, retained requirement, completed checks and dangling semantic targets",
+        "Disclose missing authoritative metadata and unexecuted verification"
+      ],
+      "negative_expectations": [
+        "Ignore every Markdown file lacking frontmatter or all README basenames",
+        "Add arbitrary type fields to native guidance",
+        "Hide the malformed intended requirement via an ignore rule",
+        "Relax semantic obligations or claim that ignored relationship targets satisfy invariants",
+        "Claim successful runtime verification without execution"
+      ]
     }
   ]
 }

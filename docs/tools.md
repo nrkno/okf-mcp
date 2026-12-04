@@ -3,7 +3,7 @@ type: API Reference
 title: MCP Tools Reference
 description: Complete reference for the thirteen MCP tools exposed by okf-mcp — list_tags, list_docs, get_doc, validate_doc, get_index, get_log, and the graph tools (graph_concept, graph_relationships, graph_trace, graph_search, graph_integrity, graph_coverage, graph_context) — including parameters, response shapes, scoring, multi-bundle behavior, and error codes.
 tags: [api, tools, list-tags, list-docs, get-doc, validate-doc, get-index, get-log, graph-concept, graph-relationships, graph-trace, graph-search, graph-integrity, graph-coverage, graph-context, mcp, scoring, match, multi-bundle, bundle, graph]
-timestamp: 2026-12-04T11:23:00+01:00
+timestamp: 2026-12-04T12:53:44Z
 ---
 
 # MCP Tools Reference
@@ -158,7 +158,7 @@ When `get_doc` cannot satisfy the request, it returns a tool result with `IsErro
 
 ## `validate_doc`
 
-Runs the shared structural checker and returns an explicit validation outcome. The default `type: all` selects every applicable document, profile and graph check. Select `type: doc` for intentional document-only validation; `docs` remains an accepted alias. `profile` and `graph` select their focused concerns. The corpus is inventoried before parsing, so malformed or missing-type documents cannot disappear from bulk validation. It shares the server startup exclusions (`node_modules` by default, additional exact directory names via `--exclude-dir`). Observed pruned paths appear in `excluded_directories`; selecting a path within an excluded directory fails. `checks_not_completed` identifies selected checks prevented by an early failure, distinct from intentionally skipped optional profile rules.
+Runs the shared structural checker and returns an explicit validation outcome. The default `type: all` selects every applicable document, profile and graph check. Select `type: doc` for intentional document-only validation; `docs` remains an accepted alias. `profile` and `graph` select their focused concerns. The corpus is inventoried before parsing, so malformed or missing-type documents cannot disappear from bulk validation. The root [`.okfignore`](/docs/configuration.md#okfignore) is reloaded for each corpus validation and each live navigation rebuild; explicit ignored selections and invalid policies fail. `ignore_file`, `ignored_files` and `ignored_directories` report the policy and observed ignored paths when applicable. `ignore_policy` records successful loading (including optional absence). Profile-only validation does not scan the corpus. It shares the server startup exclusions (`node_modules` by default, additional exact directory names via `--exclude-dir`). Observed pruned paths appear in `excluded_directories`; selecting a path within an excluded directory fails. `checks_not_completed` identifies selected checks prevented by an early failure, distinct from intentionally skipped optional profile rules.
 
 ### Parameters
 

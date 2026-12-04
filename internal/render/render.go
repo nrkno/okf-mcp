@@ -33,6 +33,9 @@ type Options struct {
 	Unindexed     []string
 	Reserved      []string
 	ExcludedDirs  []string
+	IgnoreFile    string
+	IgnoredFiles  []string
+	IgnoredDirs   []string
 }
 
 // ValidateFormat rejects unsupported output formats before any corpus reads.
@@ -103,6 +106,9 @@ type document struct {
 	UnindexedFiles []string      `json:"unindexed_files"`
 	ReservedFiles  []string      `json:"reserved_files"`
 	ExcludedDirs   []string      `json:"excluded_directories,omitempty"`
+	IgnoreFile     string        `json:"ignore_file,omitempty"`
+	IgnoredFiles   []string      `json:"ignored_files,omitempty"`
+	IgnoredDirs    []string      `json:"ignored_directories,omitempty"`
 	View           *viewMetadata `json:"view,omitempty"`
 }
 
@@ -140,6 +146,9 @@ func collect(ctx context.Context, g *graph.Graph, opts Options) (document, error
 		UnindexedFiles: append([]string{}, opts.Unindexed...),
 		ReservedFiles:  append([]string{}, opts.Reserved...),
 		ExcludedDirs:   slices.Clone(opts.ExcludedDirs),
+		IgnoreFile:     opts.IgnoreFile,
+		IgnoredFiles:   slices.Clone(opts.IgnoredFiles),
+		IgnoredDirs:    slices.Clone(opts.IgnoredDirs),
 	}
 	if g == nil {
 		return d, fmt.Errorf("cannot render a nil graph")
@@ -147,10 +156,10 @@ func collect(ctx context.Context, g *graph.Graph, opts Options) (document, error
 	if d.Scope == "" {
 		d.Scope = "."
 	}
-	if err := validStrings(d.Scope, d.ProfilePath, d.InputSHA256); err != nil {
+	if err := validStrings(d.Scope, d.ProfilePath, d.InputSHA256, d.IgnoreFile); err != nil {
 		return d, err
 	}
-	for _, group := range [][]string{d.UnindexedFiles, d.ReservedFiles, d.ExcludedDirs} {
+	for _, group := range [][]string{d.UnindexedFiles, d.ReservedFiles, d.ExcludedDirs, d.IgnoredFiles, d.IgnoredDirs} {
 		if err := validStrings(group...); err != nil {
 			return d, err
 		}
@@ -233,6 +242,9 @@ func renderText(ctx context.Context, d document) ([]byte, error) {
 	var out strings.Builder
 	fmt.Fprintln(&out, "OKF document graph")
 	fmt.Fprintf(&out, "Scope: %q\nProfile loaded: %t\nProfile path: %q\nInput SHA-256: %q\n", d.Scope, d.ProfileLoaded, d.ProfilePath, d.InputSHA256)
+	if d.IgnoreFile != "" {
+		fmt.Fprintf(&out, "Ignore file: %q\n", d.IgnoreFile)
+	}
 	fmt.Fprintf(&out, "%d concepts, %d authored relationships, %d dangling references\n", len(d.Nodes), len(d.Edges), len(d.Dangling))
 	fmt.Fprintln(&out, "Export only; use --validate to check document conformance and graph rules.")
 	edgeIndex := 0
@@ -263,6 +275,8 @@ func renderText(ctx context.Context, d document) ([]byte, error) {
 		{"Unindexed Markdown (no recognized frontmatter or nonempty type)", d.UnindexedFiles},
 		{"Reserved Markdown (not concepts)", d.ReservedFiles},
 		{"Excluded directories (not scanned)", d.ExcludedDirs},
+		{"Ignored files (not validated)", d.IgnoredFiles},
+		{"Ignored directories (not scanned)", d.IgnoredDirs},
 	} {
 		if len(group.paths) > 0 {
 			fmt.Fprintf(&out, "\n%s:\n", group.title)
@@ -294,6 +308,9 @@ func renderDiagram(ctx context.Context, d document, mermaid bool) ([]byte, error
 	fmt.Fprintf(&out, "%sExport only; use --validate to check document conformance and graph rules.\n", comment)
 	fmt.Fprintf(&out, "%sscope=%s profile_loaded=%t profile_path=%s\n", comment, commentQuote(d.Scope), d.ProfileLoaded, commentQuote(d.ProfilePath))
 	fmt.Fprintf(&out, "%sinput_sha256=%s\n", comment, commentQuote(d.InputSHA256))
+	if d.IgnoreFile != "" {
+		fmt.Fprintf(&out, "%signore_file=%s\n", comment, commentQuote(d.IgnoreFile))
+	}
 	fmt.Fprintf(&out, "%s%d concepts; %d authored relationships; %d dangling references\n", comment, len(d.Nodes), len(d.Edges), len(d.Dangling))
 	ids := make(map[string]string, len(d.Nodes))
 	for i, n := range d.Nodes {
@@ -333,7 +350,7 @@ func renderDiagram(ctx context.Context, d document, mermaid bool) ([]byte, error
 	for _, group := range []struct {
 		name  string
 		paths []string
-	}{{"unindexed", d.UnindexedFiles}, {"reserved", d.ReservedFiles}, {"excluded_directory", d.ExcludedDirs}} {
+	}{{"unindexed", d.UnindexedFiles}, {"reserved", d.ReservedFiles}, {"excluded_directory", d.ExcludedDirs}, {"ignored_file", d.IgnoredFiles}, {"ignored_directory", d.IgnoredDirs}} {
 		for _, path := range group.paths {
 			if err := ctx.Err(); err != nil {
 				return nil, err

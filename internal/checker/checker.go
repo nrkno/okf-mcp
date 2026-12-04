@@ -101,6 +101,9 @@ type Report struct {
 	InputSHA256           string           `json:"input_sha256,omitempty"`
 	Files                 []string         `json:"files"`
 	ExcludedDirectories   []string         `json:"excluded_directories,omitempty"`
+	IgnoreFile            string           `json:"ignore_file,omitempty"`
+	IgnoredFiles          []string         `json:"ignored_files,omitempty"`
+	IgnoredDirectories    []string         `json:"ignored_directories,omitempty"`
 	ChecksCompleted       []string         `json:"checks_completed"`
 	ChecksNotCompleted    []string         `json:"checks_not_completed,omitempty"`
 	ChecksSkipped         []SkippedCheck   `json:"checks_skipped"`
@@ -170,6 +173,9 @@ func (r *Report) markIncompleteChecks() {
 		return
 	}
 	checks := []string{"profile"}
+	if r.Mode != Profile {
+		checks = append(checks, "ignore_policy")
+	}
 	switch r.Mode {
 	case All, Documents:
 		checks = append(checks, "documents", "type_vocabulary")
@@ -302,7 +308,14 @@ func Run(ctx context.Context, opts Options) (r Report) {
 		return r
 	}
 	r.Scope = displayPath(root, scope)
-	scanOpts := scanner.ScanOptions{EnableHidden: opts.EnableHidden, RequireRegular: true, ExcludeDirs: opts.ExcludeDirs}
+	ignore, err := scanner.LoadIgnore(root)
+	if err != nil {
+		r.fail(err)
+		return r
+	}
+	r.IgnoreFile = ignore.File()
+	r.ChecksCompleted = append(r.ChecksCompleted, "ignore_policy")
+	scanOpts := scanner.ScanOptions{EnableHidden: opts.EnableHidden, RequireRegular: true, ExcludeDirs: opts.ExcludeDirs, Ignore: ignore}
 	files, docPaths, excluded, err := inventory(root, scope, scanOpts)
 	if err != nil {
 		r.fail(err)
@@ -313,7 +326,8 @@ func Run(ctx context.Context, opts Options) (r Report) {
 		return r
 	}
 	r.Files = files
-	r.ExcludedDirectories = excluded
+	r.ExcludedDirectories = excluded.directories
+	r.IgnoredFiles, r.IgnoredDirectories = excluded.ignoredFiles, excluded.ignoredDirs
 	r.Summary.Files = len(files)
 	r.Summary.Documents = len(docPaths)
 	r.Summary.Reserved = len(files) - len(docPaths)
@@ -332,7 +346,7 @@ func Run(ctx context.Context, opts Options) (r Report) {
 		inputs[path], contents[path] = captured, captured.data
 	}
 	resources := resourceSnapshot{root: root, entries: make(map[string]fs.FileInfo)}
-	r.InputSHA256 = digest(profileInput.data, files, contents, resources.entries)
+	r.InputSHA256 = digest(profileInput.data, files, contents, resources.entries, ignore.Digest())
 	r.TypeVocabularyChecked = len(knownTypes) > 0
 	if !r.TypeVocabularyChecked {
 		r.ChecksSkipped = append(r.ChecksSkipped, SkippedCheck{Check: "type_vocabulary", Reason: "profile_missing"})
@@ -405,7 +419,7 @@ func Run(ctx context.Context, opts Options) (r Report) {
 			r.fail(fmt.Errorf("build captured index: %w", err))
 			return r
 		}
-		r.InputSHA256 = digest(profileInput.data, files, contents, resources.entries)
+		r.InputSHA256 = digest(profileInput.data, files, contents, resources.entries, ignore.Digest())
 		if err := checkInventory(files, docPaths, idx); err != nil {
 			r.fail(err)
 			return r
@@ -477,10 +491,29 @@ func checkScope(root, scope string, singleFile bool) error {
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return fmt.Errorf("validation path must be inside the working directory")
 	}
+	// Rel can compare root components case-insensitively on Windows. Do
+	// not validate a reconstruction and then scan a differently spelled path.
+	if scope != filepath.Join(root, rel) {
+		return fmt.Errorf("validation path must use the exact working-directory spelling: %q", scope)
+	}
 	current := root
 	for _, part := range strings.Split(rel, string(filepath.Separator)) {
 		if part == ".git" || part == ".hg" || part == ".svn" {
 			return fmt.Errorf("validation path must not select VCS internals: %s", scope)
+		}
+		// Lstat can resolve a case variant or another filesystem alias even
+		// though WalkDir and the case-sensitive ignore matcher use actual
+		// entry names. Require exact names before admitting each component.
+		if part != "." {
+			entries, err := os.ReadDir(current)
+			if err != nil {
+				return err
+			}
+			if !slices.ContainsFunc(entries, func(entry fs.DirEntry) bool {
+				return entry.Name() == part
+			}) {
+				return fmt.Errorf("validation path component %q has no exact directory entry in %q; use the on-disk spelling", part, current)
+			}
 		}
 		current = filepath.Join(current, part)
 		info, err := os.Lstat(current)
@@ -500,19 +533,46 @@ func checkScope(root, scope string, singleFile bool) error {
 	return nil
 }
 
-func inventory(root, scope string, opts scanner.ScanOptions) ([]string, map[string]bool, []string, error) {
+// scopeExclusions records the observed pruned entries, not their contents.
+type scopeExclusions struct {
+	directories  []string
+	ignoredFiles []string
+	ignoredDirs  []string
+}
+
+func inventory(root, scope string, opts scanner.ScanOptions) ([]string, map[string]bool, scopeExclusions, error) {
+	var excluded scopeExclusions
 	relScope, err := filepath.Rel(root, scope)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, excluded, err
 	}
 	for _, part := range strings.Split(relScope, string(filepath.Separator)) {
 		if opts.ExcludesDir(part) {
-			return nil, nil, nil, fmt.Errorf("validation path selects an excluded directory: %s", scope)
+			return nil, nil, excluded, fmt.Errorf("validation path selects an excluded directory: %s", scope)
 		}
+	}
+	if opts.Ignore == nil {
+		opts.Ignore, err = scanner.LoadIgnore(root)
+		if err != nil {
+			return nil, nil, excluded, err
+		}
+	}
+	// Reject direct selections inside an ignored subtree, even when hidden
+	// directory rules would otherwise prune the selected root.
+	info, err := os.Lstat(scope)
+	if err != nil {
+		return nil, nil, excluded, err
+	}
+	ignored, err := opts.Ignore.Matches(scope, info.IsDir())
+	if err != nil {
+		return nil, nil, excluded, err
+	}
+	if ignored {
+		return nil, nil, excluded, fmt.Errorf("selected scope is ignored by %s: %s", scanner.IgnoreFilename, scope)
 	}
 	result, err := scanner.ScanAll(scope, opts)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, excluded, err
 	}
 	paths := make([]string, 0, len(result.Docs)+len(result.Reserved))
 	docs := make(map[string]bool, len(result.Docs))
@@ -520,7 +580,7 @@ func inventory(root, scope string, opts scanner.ScanOptions) ([]string, map[stri
 		for _, path := range group {
 			rel, err := filepath.Rel(root, path)
 			if err != nil {
-				return nil, nil, nil, err
+				return nil, nil, excluded, err
 			}
 			paths = append(paths, rel)
 		}
@@ -528,17 +588,24 @@ func inventory(root, scope string, opts scanner.ScanOptions) ([]string, map[stri
 	for _, path := range result.Docs {
 		rel, err := filepath.Rel(root, path)
 		if err != nil {
-			return nil, nil, nil, err
+			return nil, nil, excluded, err
 		}
 		docs[rel] = true
 	}
-	var excluded []string
-	for _, path := range result.ExcludedDirs {
-		excluded = append(excluded, displayPath(root, path))
-	}
+	excluded.directories = sortedDisplayPaths(root, result.ExcludedDirs)
+	excluded.ignoredFiles = sortedDisplayPaths(root, result.IgnoredFiles)
+	excluded.ignoredDirs = sortedDisplayPaths(root, result.IgnoredDirs)
 	sort.Strings(paths)
-	sort.Strings(excluded)
 	return paths, docs, excluded, nil
+}
+
+func sortedDisplayPaths(root string, paths []string) []string {
+	var result []string
+	for _, path := range paths {
+		result = append(result, displayPath(root, path))
+	}
+	sort.Strings(result)
+	return result
 }
 
 func readInput(path string) (input, error) {
@@ -581,7 +648,7 @@ func unchangedProfile(path string, original input, missing bool) error {
 	return nil
 }
 
-func unchanged(ctx context.Context, root, scope string, opts scanner.ScanOptions, files, excluded []string, original map[string]input, profilePath string, profileInput input, profileMissing, singleFile bool) error {
+func unchanged(ctx context.Context, root, scope string, opts scanner.ScanOptions, files []string, excluded scopeExclusions, original map[string]input, profilePath string, profileInput input, profileMissing, singleFile bool) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -595,8 +662,12 @@ func unchanged(ctx context.Context, root, scope string, opts scanner.ScanOptions
 	if err != nil {
 		return err
 	}
-	if !slices.Equal(excluded, currentExcluded) {
+	if !slices.Equal(excluded.directories, currentExcluded.directories) {
 		return fmt.Errorf("excluded directory inventory changed during validation")
+	}
+	if !slices.Equal(excluded.ignoredFiles, currentExcluded.ignoredFiles) ||
+		!slices.Equal(excluded.ignoredDirs, currentExcluded.ignoredDirs) {
+		return fmt.Errorf("ignored path inventory changed during validation")
 	}
 	if len(current) != len(files) {
 		return fmt.Errorf("file inventory changed during validation")
@@ -615,6 +686,9 @@ func unchanged(ctx context.Context, root, scope string, opts scanner.ScanOptions
 		if !sameInfo(original[path].info, value.info) || !bytes.Equal(original[path].data, value.data) {
 			return fmt.Errorf("input changed during validation: %s", path)
 		}
+	}
+	if err := opts.Ignore.Unchanged(); err != nil {
+		return err
 	}
 	return ctx.Err()
 }
@@ -652,10 +726,13 @@ func displayPath(root, path string) string {
 	return filepath.ToSlash(rel)
 }
 
-func digest(profileData []byte, files []string, contents map[string][]byte, resources map[string]fs.FileInfo) string {
+func digest(profileData []byte, files []string, contents map[string][]byte, resources map[string]fs.FileInfo, ignoreHash string) string {
 	h := sha256.New()
 	// Hash writes cannot fail.
 	_, _ = fmt.Fprintf(h, "profile\x00%x\x00", sha256.Sum256(profileData))
+	if ignoreHash != "" {
+		_, _ = fmt.Fprintf(h, "ignore\x00%s\x00", ignoreHash)
+	}
 	for _, path := range files {
 		_, _ = fmt.Fprintf(h, "%s\x00%x\x00", filepath.ToSlash(path), sha256.Sum256(contents[path]))
 	}

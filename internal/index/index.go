@@ -80,7 +80,13 @@ func (idx *Index) ScanOptions() scanner.ScanOptions {
 // If no conformant docs are found the result is logged as a warning to stderr
 // and Rebuild returns nil (invariant I-7: zero docs is not an error).
 func (idx *Index) Rebuild() error {
-	result, err := scanner.ScanAll(idx.dir, idx.scanOpts)
+	opts := idx.scanOpts
+	ignore, err := scanner.LoadIgnore(idx.dir)
+	if err != nil {
+		return fmt.Errorf("index: %w", err)
+	}
+	opts.Ignore = ignore
+	result, err := scanner.ScanAll(idx.dir, opts)
 	if err != nil {
 		return fmt.Errorf("index: scan %s: %w", idx.dir, err)
 	}
@@ -93,6 +99,15 @@ func (idx *Index) Rebuild() error {
 		fmt.Fprintf(os.Stderr, "okf-mcp: excluded directory %q\n", filepath.ToSlash(rel))
 	}
 
+	for _, paths := range [][]string{result.IgnoredFiles, result.IgnoredDirs} {
+		for _, path := range paths {
+			rel, err := filepath.Rel(idx.dir, path)
+			if err != nil {
+				return fmt.Errorf("index: ignored path %q: %w", path, err)
+			}
+			fmt.Fprintf(os.Stderr, "okf-mcp: ignored by %s: %q\n", scanner.IgnoreFilename, filepath.ToSlash(rel))
+		}
+	}
 	var docs []parser.Doc
 	for _, absPath := range result.Docs {
 		doc, ok, parseErr := parser.Parse(absPath)
@@ -138,6 +153,9 @@ func (idx *Index) Rebuild() error {
 	// Publish the derived graph and its source slices together so readers
 	// never observe an index with a graph from another rebuild (I-20, I-28).
 	g := graph.Build(docs, idx.dir, idx.profile)
+	if err := ignore.Unchanged(); err != nil {
+		return fmt.Errorf("index: %w", err)
+	}
 	idx.replace(docs, reserved, g)
 	return nil
 }

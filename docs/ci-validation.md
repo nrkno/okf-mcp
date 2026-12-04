@@ -3,7 +3,7 @@ type: Playbook
 title: CI Documentation Validation
 description: Run profile-driven document and relationship checks locally and in CI, interpret failure exit codes, and adopt the gate without changing existing pipeline behavior.
 tags: [ci, validation, profile, graph, relationships, gitlab, github]
-timestamp: 2026-12-04T11:23:00+01:00
+timestamp: 2026-12-04T13:27:39Z
 ---
 
 # CI documentation validation
@@ -46,6 +46,8 @@ Developers and custom CI jobs can then run `./scripts/validate-docs`. The reusab
 The binary must contain the complete validation interface. Check `okf-mcp --help` for all four modes when adopting it. Pin a reviewed release or full source commit containing this feature; older binaries used `--validate` for indexed-document checks alone and cannot provide this gate.
 
 ## Scope and required checks
+
+Repository-wide validation includes every selected Markdown file by default. Commit a root [`.okfignore`](/docs/configuration.md#okfignore) for intentional non-OKF material, such as root repository guidance or native skill assets. The same file applies without a profile and in the GitHub Action, GitLab template, and git-hook invocations. Malformed, inaccessible or non-regular policy files make corpus validation incomplete (exit 2); malformed retained documents still produce violations (exit 1). The `ignore_policy` check records successful policy loading, including when the optional file is absent. Profile-only validation does not read it. The `ignore_file`, `ignored_files` and `ignored_directories` fields disclose the applied root file and observed pruned paths, separately from `excluded_directories`. No ignored subtree is enumerated or claimed validated. Explicit ignored file/subtree selection fails, and ignoring a declared relationship target cannot satisfy that relationship.
 
 `--path` selects a directory within the working-directory scan root. It defaults to `.`. Every file with the `.md` extension in that selection, after the explicit corpus exclusions below, is inventoried before parsing. Missing or malformed frontmatter cannot hide a file by preventing it from entering the index. Reserved `index.md` and `log.md` files receive their reserved-file checks and are excluded from graph concepts.
 
@@ -105,7 +107,7 @@ The default text report goes to stderr. For a machine-readable report, use:
 ./scripts/validate-docs --format json > okf-validation.json
 ```
 
-JSON output uses `schema_version: 1` and goes to stdout. The `mode` is `all`, `documents`, `profile` or `graph`; `profile_required`, `profile_loaded` and `type_vocabulary_checked` state which profile guarantees apply. `checks_completed` lists executed checks; `checks_skipped` contains `{check, reason}` entries for unavailable optional checks. On incomplete evaluation, `checks_not_completed` lists selected checks that neither completed nor were intentionally skipped, including graph checks prevented by an inventory or document failure. `complete: true` means all applicable and required checks ran, so inspect skipped checks before claiming profile-backed enforcement. Keep the report outside the selected corpus. The `input_sha256` identifies the captured profile, selected file paths/content, and the paths/existence/kinds of ordinary resources consulted by graph resolution. It does not hash resource contents. A report describes the selected files and rules, findings and whether validation completed; its presence alone is not success. Always preserve the process exit status.
+JSON output uses `schema_version: 1` and goes to stdout. The `mode` is `all`, `documents`, `profile` or `graph`; `profile_required`, `profile_loaded` and `type_vocabulary_checked` state which profile guarantees apply. `checks_completed` lists executed checks; `checks_skipped` contains `{check, reason}` entries for unavailable optional checks. On incomplete evaluation, `checks_not_completed` lists selected checks that neither completed nor were intentionally skipped, including graph checks prevented by an inventory or document failure. `complete: true` means all applicable and required checks ran, so inspect skipped checks before claiming profile-backed enforcement. Keep the report outside the selected corpus. The `input_sha256` identifies the captured profile, optional `.okfignore` bytes, selected file paths/content, and the paths/existence/kinds of ordinary resources consulted by graph resolution. The ignore policy and observed ignored-path membership are rechecked before completion; ignored file contents are not captured or hashed. It does not hash resource contents. A report describes the selected files and rules, findings and whether validation completed; its presence alone is not success. Always preserve the process exit status.
 
 Link findings identify `file`, `target`, `heading` and, when available, `body_line`. This optional field counts lines from 1 in the Markdown body after the closing frontmatter delimiter, including blank lines; it is separate from the existing document-validation `line` field. Text reports label it as `body line N`. Complete/graph reports record `untyped_references` in `checks_completed` when a profile is loaded and in `checks_skipped` when the optional profile is absent. Document-only and profile-only modes do not select this graph check. A run with only untyped-reference warnings can therefore return exit `0` with a nonzero warning count.
 
@@ -135,7 +137,7 @@ The included pre-commit hook invokes `--validate`, so the applicable checks also
 
 The repository publishes a composite action in [`action.yml`](../action.yml). It builds the validator from the action's own source revision and validates the caller's checked-out repository. Consumers do not need their own Go module or an installed `okf-mcp` binary. The action supports Linux runners and sets up the Go version declared in its pinned `go.mod`; the setup action is pinned by full commit.
 
-This repository's Action workflow also runs complete validation on its actual `docs/` corpus with the root profile required and hidden directories enabled. The separate fixture job exercises clean success and deliberate violations; the real-corpus job prevents the published documentation and its governing profile from drifting apart.
+This repository's Action workflow also runs complete validation from the repository root (`path: .`), governed by the committed `.okfignore`, with the root profile required and hidden directories enabled. The separate fixture job exercises clean success and deliberate violations; the real-corpus job prevents the published documentation and its governing profile from drifting apart.
 
 Add this job to an existing workflow, or save the example as `.github/workflows/documentation.yml`. Retain the repository's other workflows and required checks. Replace `FULL_40_CHARACTER_COMMIT` with a reviewed immutable commit containing the action, and adapt the default branch name:
 

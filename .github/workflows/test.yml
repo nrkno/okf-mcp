@@ -33,7 +33,7 @@ jobs:
         run: go vet ./...
 
   render-windows-paths:
-    name: Native Windows focus paths
+    name: Native Windows path checks
     runs-on: windows-latest
     timeout-minutes: 10
     steps:
@@ -48,6 +48,11 @@ jobs:
 
       - name: Preserve captured identities during focus selection
         run: go test -race -v ./internal/render -run '^TestFocus'
+
+      - name: Reject case aliases of ignored corpus paths
+        env:
+          OKF_TEST_REQUIRE_CASE_INSENSITIVE: '1'
+        run: go test -race -v -count=1 ./cmd/okf-mcp -run '^TestScopeCaseAliases$'
 
   render-browser:
     name: Offline HTML explorer

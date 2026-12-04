@@ -23,7 +23,7 @@ jobs:
         uses: ./
         with:
           mode: all
-          path: docs
+          path: .
           require-profile: 'true'
           enable-hidden: 'true'
 

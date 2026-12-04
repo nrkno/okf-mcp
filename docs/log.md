@@ -3,12 +3,16 @@ type: Log
 title: Documentation Change Log
 description: Chronological record of changes to the docs/ bundle for plattform-okf-mcp.
 tags: [changelog, log, okf, multi-bundle]
-timestamp: 2026-12-04T11:23:00+01:00
+timestamp: 2026-12-04T13:27:39Z
 ---
 
 # Directory Update Log
 
 ## 2026-12-04
+
+**Update**: [Configuration](/docs/configuration.md), [CI Documentation Validation](/docs/ci-validation.md) — Require exact directory-entry spelling for explicit corpus selections on all platforms, preventing case-insensitive aliases from bypassing exclusions. Describe the actual root-wide documentation gate.
+
+**Update**: [Configuration](/docs/configuration.md#okfignore), [CI Validation](/docs/ci-validation.md), [Graph Rendering](/docs/graph-rendering.md), [OKF Authoring](/docs/okf-authoring.md) — Introduce a root `.okfignore` corpus boundary independent of the profile, disclose ignored paths, capture and recheck the policy, and validate the repository root without treating native Markdown assets as concepts.
 
 **Update**: [CI Documentation Validation](/docs/ci-validation.md), [Configuration](/docs/configuration.md), [Architecture](/docs/architecture.md), [Documentation Graph Rendering](/docs/graph-rendering.md), [MCP Tools Reference](/docs/tools.md), `AGENTS.md` — Prune dependency and explicitly excluded directory names before traversal or symlink inspection; share policy across indexing, validation and rendering, disclose observed exclusions and incomplete checks, and preserve dangling-reference enforcement and strict input safety.
 

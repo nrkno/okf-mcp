@@ -1,6 +1,6 @@
 ---
 name: okf-authoring
-description: Discover and consume OKF knowledge for agent tasks; author and maintain OKF metadata, .okf-profile.yaml, concept types, relationships, invariants, indexes and logs, and verify their representation. Use when establishing or evolving a structured OKF corpus or diagnosing missing graph enforcement. Not for deciding whether substantive product or technical content is correct.
+description: Discover and consume OKF knowledge for agent tasks; author and maintain OKF metadata, .okfignore, .okf-profile.yaml, concept types, relationships, invariants, indexes and logs, and verify their representation. Use when establishing or evolving a structured OKF corpus or diagnosing missing graph enforcement. Not for deciding whether substantive product or technical content is correct.
 compatibility: Requires repository read access and a configured okf-mcp server for observed tool verification; profile checks require graph-capable tools.
 license: MIT
 ---
@@ -17,6 +17,14 @@ Turn accepted documentation content and actual cross-document dependencies into 
 4. Distinguish content documents, reserved files, and non-document assets. Native `SKILL.md` uses harness metadata such as `name`/`description`; do not force an OKF `type` into it. Companion methodology, fixtures and code are not automatically corpus documents. Explicitly identify any intentionally published reference documents.
 
 Read the direct [format reference](references/okf-standard.md) for this repository's OKF v0.1 conventions and the direct [profile reference](references/profile-format.md) before editing a profile. These shipped references are synchronized release snapshots, not a second independently maintained schema. The upstream [OKF v0.2 specification](https://github.com/GoogleCloudPlatform/open-knowledge-format/blob/main/SPEC.md) defines newer, optional provenance/trust/lifecycle fields. **Do not silently claim that this server or its v0.1 reference implements every v0.2 feature.** Apply target-repository rules and the observed server version; report mismatches rather than inventing support.
+
+## Establish the corpus boundary
+
+For mixed repositories, inspect the root `.okfignore` and the actual files before choosing a validation scope. When authorized work establishes or expands a repository-wide OKF corpus, create or maintain a version-controlled root `.okfignore` for independently identified non-OKF guidance, native harness assets and generated/test material. Verify the installed tool supports this feature. Use narrow root-relative paths such as `/README.md` and `/tests/trace-matrix.md`, or a clearly non-OKF subtree such as `/generated/`. These are examples, not unconditional exclusions: a README can itself be an intended concept.
+
+Keep corpus membership separate from the profile's semantic vocabulary. Do not add OKF frontmatter to native harness assets merely to pass a gate; do not hide an intended concept because its frontmatter is missing or its relationships fail. Preserve existing accepted corpus membership. Where the policy is ambiguous or not authorized, report the unresolved boundary instead of widening exclusions. Use the target tool's supported pattern subset; current okf-mcp supports a single root exclusion-only `.okfignore`, not nested files or `!` re-inclusion.
+
+Run the applicable validation over the intended scope and inspect `ignore_file`, `ignored_files`, `ignored_directories`, completed/skipped/incomplete checks and findings. Compare observed exclusions and indexed concepts with the intended inventory, including a retained malformed-document negative case when changing a gate. Semantic links to excluded concepts remain dangling; repair the semantic target or scope deliberately. A green result is evidence only for the retained corpus, never the ignored files.
 
 ## Establish or evolve the repository profile
 
