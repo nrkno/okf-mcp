@@ -3,7 +3,7 @@ type: Configuration
 title: Configuration
 description: How to register okf-mcp in MCP hosts and configure repository profiles, CLI flags, working directories, graph validation and graph rendering.
 tags: [configuration, mcp, opencode, claude, permissions, client-setup, multi-bundle, hidden, okf-profile]
-timestamp: 2026-12-04T11:23:00+01:00
+timestamp: 2026-12-04T12:53:44Z
 ---
 
 # Configuration
@@ -108,6 +108,40 @@ okf-mcp --validate-graph --path docs
 ```
 
 The selected directory must remain within cwd. Paths in findings and root-relative links retain cwd as their root; only selected documents participate in the graph. Choose a selection containing all required concept endpoints. `--path` does not change the MCP server's scan root.
+
+### `.okfignore`
+
+Place an optional UTF-8 `.okfignore` file at the working-directory scan root. It is independent of the relationship profile and works without one. MCP indexing, CLI/MCP corpus validation, rendering, and both CI adapters use it automatically. `--path` narrows the corpus without rebasing the patterns; nested `.okfignore` files are not loaded. The current root policy is reloaded for each corpus operation, including MCP rebuilds. Profile-only validation does not read it.
+
+```gitignore
+# Root repository guidance (not OKF documents)
+/README.md
+/AGENTS.md
+/tests/trace-matrix.md
+
+# Non-document artifacts
+/generated/
+vendor/
+**/*.draft.md
+```
+
+The syntax is a deliberately bounded, exclusion-only subset of familiar gitignore patterns:
+
+| Pattern | Meaning |
+|---------|---------|
+| `# comment` or blank line | Ignored; leading/trailing whitespace is trimmed |
+| `README.md` | Match that basename at any depth, case-sensitively |
+| `/README.md` | Match only at the scan root |
+| `tests/trace-matrix.md` | Match that root-relative path |
+| `vendor/` | Prune matching directories at any depth |
+| `*.draft.md`, `file?.md`, `[ab].md` | Single-component glob using Go path matching; `[^ab]` is a negated character class |
+| `**/*.draft.md`, `foo/**/bar.md`, `foo/**` | `**` matches zero or more whole components; trailing `/**` matches descendants |
+
+LF and CRLF are accepted. Backslash escapes, `!` re-inclusion rules, embedded double-stars within a component, empty/parent/current path components and invalid glob syntax are rejected rather than silently interpreted. Patterns have no inline comments. Use `/` separators on every platform. This is not full Git ignore compatibility; rules never re-include anything. The file must be a regular file no larger than 1 MiB, not a symlink or special file.
+
+Built-in VCS, hidden-directory, dependency and `--exclude-dir` policies remain independent. Ignore rules are applied before strict symlink checks and Markdown parsing; a matching non-Markdown symlink is eligible for directory-pattern pruning without following its target. Directory subtrees are not enumerated. The policy itself and the selected profile are not exempt from their own input checks.
+
+Use narrow patterns for independently identified non-OKF material. Do not ignore a malformed intended concept just to pass validation. Explicitly selecting an ignored file or subtree fails; declared relationships to ignored concepts remain dangling, while ordinary links to existing local resources still use the existing resource-safety checks. Reports disclose `ignore_file`, observed `ignored_files` (Markdown files or symlink entries) and `ignored_directories` (pruned real directories), omitting empty fields. The policy's bytes participate in the corpus fingerprint; its presence, identity, metadata and contents, and observed ignored-path membership are rechecked before strict completion.
 
 ### `--exclude-dir NAME`
 

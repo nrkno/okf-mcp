@@ -78,6 +78,8 @@ func renderToStreams(parent context.Context, opts checker.Options, presentation 
 		outputOpts.ProfilePath, outputOpts.InputSHA256 = snapshot.ProfilePath, snapshot.InputSHA256
 		outputOpts.Unindexed, outputOpts.Reserved = snapshot.Unindexed, snapshot.Reserved
 		outputOpts.ExcludedDirs = snapshot.ExcludedDirs
+		outputOpts.IgnoreFile = snapshot.IgnoreFile
+		outputOpts.IgnoredFiles, outputOpts.IgnoredDirs = snapshot.IgnoredFiles, snapshot.IgnoredDirs
 		data, err := render.Render(ctx, snapshot.Graph, outputOpts)
 		completed <- result{snapshot: snapshot, data: data, err: err}
 	}()
@@ -108,6 +110,15 @@ func renderToStreams(parent context.Context, opts checker.Options, presentation 
 	var diagnostics strings.Builder
 	if !snapshot.ProfileLoaded {
 		fmt.Fprintln(&diagnostics, "okf-mcp: no profile loaded; concept relationships are untyped")
+	}
+	if snapshot.IgnoreFile != "" {
+		fmt.Fprintf(&diagnostics, "okf-mcp: ignore file %q\n", snapshot.IgnoreFile)
+	}
+	for _, path := range snapshot.IgnoredFiles {
+		fmt.Fprintf(&diagnostics, "okf-mcp: ignored file %q\n", path)
+	}
+	for _, path := range snapshot.IgnoredDirs {
+		fmt.Fprintf(&diagnostics, "okf-mcp: ignored directory %q\n", path)
 	}
 	for _, path := range snapshot.ExcludedDirs {
 		fmt.Fprintf(&diagnostics, "okf-mcp: excluded directory %q\n", path)

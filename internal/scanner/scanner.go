@@ -30,7 +30,8 @@ var vcsDirs = map[string]bool{
 type ScanOptions struct {
 	EnableHidden   bool     // traverse hidden directories (except VCS internals)
 	RequireRegular bool     // reject non-regular Markdown inputs and symlinked directories
-	ExcludeDirs    []string // additional exact directory names, at any depth
+	ExcludeDirs    []string      // additional exact directory names, at any depth
+	Ignore         *IgnorePolicy // captured root policy; nil discovers at scan root
 }
 
 // ValidateExcludeDir rejects ambiguous paths and Markdown filenames. Names are
@@ -53,6 +54,8 @@ type ScanResult struct {
 	Docs         []string // absolute paths of indexable .md files
 	Reserved     []string // absolute paths of reserved files (index.md, log.md)
 	ExcludedDirs []string // absolute paths of pruned dependency/custom entries
+	IgnoredFiles []string // absolute paths of ignored Markdown or symlink entries
+	IgnoredDirs  []string // absolute paths of pruned .okfignore directories
 }
 
 // ScanAll walks dir recursively and returns both indexable and reserved file
@@ -62,6 +65,7 @@ type ScanResult struct {
 //  0. Dependency and configured directory names are pruned before symlink checks.
 //  1. VCS-internal directories (.git, .hg, .svn) are always skipped (I-19).
 //     Other hidden directories are skipped unless opts.EnableHidden is true (I-5).
+//     .okfignore rules prune entries before strict symlink and Markdown checks.
 //  2. Reserved filenames (index.md, log.md) are collected in Reserved, not Docs (I-4).
 //  3. Files whose extension is not ".md" are skipped.
 //  4. Directory entries themselves are never included in either slice.
@@ -72,6 +76,15 @@ func ScanAll(dir string, opts ScanOptions) (ScanResult, error) {
 	var result ScanResult
 	for _, name := range opts.ExcludeDirs {
 		if err := ValidateExcludeDir(name); err != nil {
+			return result, err
+		}
+	}
+
+	ignore := opts.Ignore
+	if ignore == nil {
+		var err error
+		ignore, err = LoadIgnore(dir)
+		if err != nil {
 			return result, err
 		}
 	}
@@ -101,6 +114,25 @@ func ScanAll(dir string, opts ScanOptions) (ScanResult, error) {
 			if !opts.EnableHidden {
 				return fs.SkipDir
 			}
+		}
+
+		isLink := d.Type()&fs.ModeSymlink != 0
+		ignored, matchErr := ignore.Matches(path, d.IsDir() || (isLink && filepath.Ext(name) != ".md"))
+		if matchErr != nil {
+			return matchErr
+		}
+		if ignored {
+			if path == dir {
+				return fmt.Errorf("selected scope is ignored by %s: %s", IgnoreFilename, path)
+			}
+			if d.IsDir() {
+				result.IgnoredDirs = append(result.IgnoredDirs, path)
+				return fs.SkipDir
+			}
+			if filepath.Ext(name) == ".md" || isLink {
+				result.IgnoredFiles = append(result.IgnoredFiles, path)
+			}
+			return nil
 		}
 
 		if opts.RequireRegular && d.Type()&fs.ModeSymlink != 0 {
@@ -155,6 +187,9 @@ func ScanAll(dir string, opts ScanOptions) (ScanResult, error) {
 		return ScanResult{}, err
 	}
 
+	if err := ignore.Unchanged(); err != nil {
+		return ScanResult{}, err
+	}
 	return result, nil
 }
 

@@ -57,7 +57,7 @@ func TestInputConsistency(t *testing.T) {
 			case "profile appeared":
 				prof, missing = input{}, true
 			}
-			err = unchanged(context.Background(), root, root, scanner.ScanOptions{RequireRegular: true}, []string{"doc.md"}, nil, map[string]input{"doc.md": doc}, profilePath, prof, missing, false)
+			err = unchanged(context.Background(), root, root, scanner.ScanOptions{RequireRegular: true}, []string{"doc.md"}, scopeExclusions{}, map[string]input{"doc.md": doc}, profilePath, prof, missing, false)
 			if mutation == "unchanged" && err != nil {
 				t.Fatalf("unchanged inputs: %v", err)
 			}
@@ -103,7 +103,7 @@ func TestExcludedDirectoryConsistency(t *testing.T) {
 				t.Fatal(err)
 			}
 			if len(files) != 1 || files[0] != "doc.md" ||
-				len(excluded) != 1 || excluded[0] != "node_modules" {
+				len(excluded.directories) != 1 || excluded.directories[0] != "node_modules" {
 				t.Fatalf("unexpected starting inventory: files=%v excluded=%v", files, excluded)
 			}
 			doc, err := readInput(docPath)

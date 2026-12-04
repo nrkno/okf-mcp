@@ -26,6 +26,10 @@ type graphCLIReport struct {
 	ProfileRequired       bool   `json:"profile_required"`
 	TypeVocabularyChecked bool   `json:"type_vocabulary_checked"`
 	ExcludedDirectories   []string `json:"excluded_directories"`
+	IgnoreFile            string   `json:"ignore_file"`
+	IgnoredFiles          []string `json:"ignored_files"`
+	IgnoredDirectories    []string `json:"ignored_directories"`
+	InputSHA256           string   `json:"input_sha256"`
 	ChecksCompleted       []string `json:"checks_completed"`
 	ChecksNotCompleted    []string `json:"checks_not_completed"`
 	ChecksSkipped         []struct {

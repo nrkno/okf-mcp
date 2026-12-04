@@ -22,7 +22,7 @@ func TestResourceConsistency(t *testing.T) {
 			if _, err := resources.lookup("resource.txt"); err != nil {
 				t.Fatal(err)
 			}
-			before := digest(nil, nil, nil, resources.entries)
+			before := digest(nil, nil, nil, resources.entries, "")
 			switch mutation {
 			case "appeared", "modified":
 				writeInput(t, path, "different resource\n")
@@ -56,7 +56,7 @@ func TestResourceConsistency(t *testing.T) {
 			if (err == nil) != unchanged {
 				t.Fatalf("mutation %q: unchanged check = %v", mutation, err)
 			}
-			if before != digest(nil, nil, nil, resources.entries) {
+			if before != digest(nil, nil, nil, resources.entries, "") {
 				t.Fatal("rechecking replaced captured resource observations")
 			}
 		})
@@ -70,13 +70,13 @@ func TestResourceFingerprintTracksExistenceAndKind(t *testing.T) {
 	if _, err := resources.lookup("resource"); err != nil {
 		t.Fatal(err)
 	}
-	missing := digest(nil, nil, nil, resources.entries)
+	missing := digest(nil, nil, nil, resources.entries, "")
 	writeInput(t, filepath.Join(root, "resource"), "data")
 	delete(resources.entries, "resource")
 	if _, err := resources.lookup("resource"); err != nil {
 		t.Fatal(err)
 	}
-	present := digest(nil, nil, nil, resources.entries)
+	present := digest(nil, nil, nil, resources.entries, "")
 	if missing == present {
 		t.Fatal("resource appearance did not affect input fingerprint")
 	}
@@ -90,7 +90,7 @@ func TestResourceFingerprintTracksExistenceAndKind(t *testing.T) {
 	if _, err := resources.lookup("resource"); err != nil {
 		t.Fatal(err)
 	}
-	if directory := digest(nil, nil, nil, resources.entries); directory == present || directory == missing {
+	if directory := digest(nil, nil, nil, resources.entries, ""); directory == present || directory == missing {
 		t.Fatal("resource kind did not affect input fingerprint")
 	}
 }

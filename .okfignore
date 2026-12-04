@@ -1,0 +1,9 @@
+# Repository guidance and release-test artifact, not OKF concepts.
+/AGENTS.md
+/README.md
+/CONTRIBUTING.md
+/RELEASE_TEST.md
+
+# Native skill package and test fixtures are not published concepts.
+/skills/okf-authoring/
+/testdata/

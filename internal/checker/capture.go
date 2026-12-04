@@ -27,6 +27,9 @@ type GraphSnapshot struct {
 	Unindexed     []string
 	Reserved      []string
 	ExcludedDirs  []string
+	IgnoreFile    string
+	IgnoredFiles  []string
+	IgnoredDirs   []string
 }
 
 // CaptureGraph captures the selected graph without running validation. It uses
@@ -82,7 +85,11 @@ func CaptureGraph(ctx context.Context, opts Options) (*GraphSnapshot, error) {
 	if err := checkScope(root, scope, false); err != nil {
 		return nil, err
 	}
-	scanOpts := scanner.ScanOptions{EnableHidden: opts.EnableHidden, RequireRegular: true, ExcludeDirs: opts.ExcludeDirs}
+	ignore, err := scanner.LoadIgnore(root)
+	if err != nil {
+		return nil, err
+	}
+	scanOpts := scanner.ScanOptions{EnableHidden: opts.EnableHidden, RequireRegular: true, ExcludeDirs: opts.ExcludeDirs, Ignore: ignore}
 	files, docPaths, excluded, err := inventory(root, scope, scanOpts)
 	if err != nil {
 		return nil, err
@@ -108,7 +115,8 @@ func CaptureGraph(ctx context.Context, opts Options) (*GraphSnapshot, error) {
 	snapshot := &GraphSnapshot{
 		Graph: idx.Graph(), Scope: displayPath(root, scope),
 		ProfilePath: displayPath(root, profilePath), ProfileLoaded: !profileMissing,
-		Files: files, Unindexed: []string{}, Reserved: []string{}, ExcludedDirs: excluded,
+		Files: files, Unindexed: []string{}, Reserved: []string{}, ExcludedDirs: excluded.directories,
+		IgnoreFile: ignore.File(), IgnoredFiles: excluded.ignoredFiles, IgnoredDirs: excluded.ignoredDirs,
 	}
 	for _, path := range files {
 		if !docPaths[path] {
@@ -123,7 +131,7 @@ func CaptureGraph(ctx context.Context, opts Options) (*GraphSnapshot, error) {
 	if err := resources.unchanged(ctx); err != nil {
 		return nil, err
 	}
-	snapshot.InputSHA256 = digest(profileInput.data, files, contents, resources.entries)
+	snapshot.InputSHA256 = digest(profileInput.data, files, contents, resources.entries, ignore.Digest())
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}

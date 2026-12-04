@@ -12,6 +12,8 @@ The index is rebuilt on each call, so newly added or updated documents are refle
 
 For reusable agent methodology, install the [portable OKF authoring skill](docs/okf-authoring.md). It includes a formatting-focused assessment and synchronized direct reference material without requiring this source checkout after installation.
 
+Use a repository-root [`.okfignore`](docs/configuration.md#okfignore) to keep ordinary Markdown, native skill assets and generated documents outside the OKF corpus. Indexing, validation and rendering apply the same policy, including in CI.
+
 For blocking local and CI checks, use the native [profile-driven validation command](docs/ci-validation.md). It validates the complete selected Markdown corpus and reports document, profile and graph violations through process exit codes, without an MCP client or agent.
 
 Reusable CI integrations are included: a [GitHub Action](action.yml) consumed with `uses: nrkno/okf-mcp@<full-commit>` and a [GitLab remote-include template](templates/validate-docs.yml). Both build pinned validator source and default to complete validation with `require-profile: 'true'`. Set that input to `'false'` for an intentional profile-free corpus. See the [integration guide](docs/ci-validation.md#reusable-github-action) for inputs, immutable pins and additive pipeline setup.

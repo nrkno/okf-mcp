@@ -101,6 +101,15 @@ func writeValidationReport(report checker.Report, format string, stdout, stderr 
 	} else {
 		fmt.Fprintln(&out, "No profile loaded; see skipped checks for unavailable profile rules.")
 	}
+	if report.IgnoreFile != "" {
+		fmt.Fprintf(&out, "Ignore file: %q\n", report.IgnoreFile)
+	}
+	for _, path := range report.IgnoredFiles {
+		fmt.Fprintf(&out, "Ignored file: %q\n", path)
+	}
+	for _, path := range report.IgnoredDirectories {
+		fmt.Fprintf(&out, "Ignored directory: %q\n", path)
+	}
 	for _, path := range report.ExcludedDirectories {
 		fmt.Fprintf(&out, "Excluded directory: %q\n", path)
 	}

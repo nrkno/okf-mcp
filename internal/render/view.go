@@ -481,6 +481,9 @@ func renderViewDiagram(ctx context.Context, d document, mermaid bool) ([]byte, e
 }
 
 func writeViewDiagnostics(ctx context.Context, out *strings.Builder, d document, prefix string) error {
+	if d.IgnoreFile != "" {
+		fmt.Fprintf(out, "%signore_file=%s\n", prefix, commentQuote(d.IgnoreFile))
+	}
 	for _, ref := range d.Dangling {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -490,7 +493,7 @@ func writeViewDiagnostics(ctx context.Context, out *strings.Builder, d document,
 	for _, group := range []struct {
 		name  string
 		paths []string
-	}{{"unindexed", d.UnindexedFiles}, {"reserved", d.ReservedFiles}, {"excluded_directory", d.ExcludedDirs}} {
+	}{{"unindexed", d.UnindexedFiles}, {"reserved", d.ReservedFiles}, {"excluded_directory", d.ExcludedDirs}, {"ignored_file", d.IgnoredFiles}, {"ignored_directory", d.IgnoredDirs}} {
 		for _, path := range group.paths {
 			if err := ctx.Err(); err != nil {
 				return err
