@@ -491,10 +491,29 @@ func checkScope(root, scope string, singleFile bool) error {
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return fmt.Errorf("validation path must be inside the working directory")
 	}
+	// Rel can compare root components case-insensitively on Windows. Do
+	// not validate a reconstruction and then scan a differently spelled path.
+	if scope != filepath.Join(root, rel) {
+		return fmt.Errorf("validation path must use the exact working-directory spelling: %q", scope)
+	}
 	current := root
 	for _, part := range strings.Split(rel, string(filepath.Separator)) {
 		if part == ".git" || part == ".hg" || part == ".svn" {
 			return fmt.Errorf("validation path must not select VCS internals: %s", scope)
+		}
+		// Lstat can resolve a case variant or another filesystem alias even
+		// though WalkDir and the case-sensitive ignore matcher use actual
+		// entry names. Require exact names before admitting each component.
+		if part != "." {
+			entries, err := os.ReadDir(current)
+			if err != nil {
+				return err
+			}
+			if !slices.ContainsFunc(entries, func(entry fs.DirEntry) bool {
+				return entry.Name() == part
+			}) {
+				return fmt.Errorf("validation path component %q has no exact directory entry in %q; use the on-disk spelling", part, current)
+			}
 		}
 		current = filepath.Join(current, part)
 		info, err := os.Lstat(current)

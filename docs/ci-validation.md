@@ -3,7 +3,7 @@ type: Playbook
 title: CI Documentation Validation
 description: Run profile-driven document and relationship checks locally and in CI, interpret failure exit codes, and adopt the gate without changing existing pipeline behavior.
 tags: [ci, validation, profile, graph, relationships, gitlab, github]
-timestamp: 2026-12-04T12:53:44Z
+timestamp: 2026-12-04T13:27:39Z
 ---
 
 # CI documentation validation
@@ -137,7 +137,7 @@ The included pre-commit hook invokes `--validate`, so the applicable checks also
 
 The repository publishes a composite action in [`action.yml`](../action.yml). It builds the validator from the action's own source revision and validates the caller's checked-out repository. Consumers do not need their own Go module or an installed `okf-mcp` binary. The action supports Linux runners and sets up the Go version declared in its pinned `go.mod`; the setup action is pinned by full commit.
 
-This repository's Action workflow also runs complete validation on its actual `docs/` corpus with the root profile required and hidden directories enabled. The separate fixture job exercises clean success and deliberate violations; the real-corpus job prevents the published documentation and its governing profile from drifting apart.
+This repository's Action workflow also runs complete validation from the repository root (`path: .`), governed by the committed `.okfignore`, with the root profile required and hidden directories enabled. The separate fixture job exercises clean success and deliberate violations; the real-corpus job prevents the published documentation and its governing profile from drifting apart.
 
 Add this job to an existing workflow, or save the example as `.github/workflows/documentation.yml`. Retain the repository's other workflows and required checks. Replace `FULL_40_CHARACTER_COMMIT` with a reviewed immutable commit containing the action, and adapt the default branch name:
 

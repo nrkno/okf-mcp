@@ -3,7 +3,7 @@ type: Configuration
 title: Configuration
 description: How to register okf-mcp in MCP hosts and configure repository profiles, CLI flags, working directories, graph validation and graph rendering.
 tags: [configuration, mcp, opencode, claude, permissions, client-setup, multi-bundle, hidden, okf-profile]
-timestamp: 2026-12-04T12:53:44Z
+timestamp: 2026-12-04T13:27:39Z
 ---
 
 # Configuration
@@ -107,7 +107,7 @@ okf-mcp --validate-docs --path docs
 okf-mcp --validate-graph --path docs
 ```
 
-The selected directory must remain within cwd. Paths in findings and root-relative links retain cwd as their root; only selected documents participate in the graph. Choose a selection containing all required concept endpoints. `--path` does not change the MCP server's scan root.
+The selected directory must remain within cwd. Explicit corpus paths and MCP `file_path` selections must use the exact on-disk spelling of every component beneath the scan root; absolute selections must also match the root spelling. Case variants or other noncanonical filesystem aliases are rejected even if the filesystem resolves them. This preserves the case-sensitive ignore and directory-exclusion rules and is checked again before completion. Paths in findings and root-relative links retain cwd as their root; only selected documents participate in the graph. Choose a selection containing all required concept endpoints. `--path` does not change the MCP server's scan root.
 
 ### `.okfignore`
 
