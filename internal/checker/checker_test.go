@@ -68,6 +68,78 @@ func TestInputConsistency(t *testing.T) {
 	}
 }
 
+// Excluded directory names are part of the observed scope, but their contents
+// are not inputs. Exercise both changes in membership and unchanged scope.
+func TestExcludedDirectoryConsistency(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name      string
+		wantError bool
+	}{
+		{"unchanged", false},
+		{"excluded contents changed", false},
+		{"excluded directory added", true},
+		{"excluded directory removed", true},
+		{"excluded directory moved", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			root := t.TempDir()
+			docPath := filepath.Join(root, "doc.md")
+			profilePath := filepath.Join(root, ".okf-profile.yaml")
+			writeInput(t, docPath, "original\n")
+			dir := filepath.Join(root, "node_modules")
+			if err := os.Mkdir(dir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			nested := filepath.Join(root, "nested")
+			if err := os.Mkdir(nested, 0o700); err != nil {
+				t.Fatal(err)
+			}
+
+			opts := scanner.ScanOptions{RequireRegular: true}
+			files, _, excluded, err := inventory(root, root, opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(files) != 1 || files[0] != "doc.md" ||
+				len(excluded) != 1 || excluded[0] != "node_modules" {
+				t.Fatalf("unexpected starting inventory: files=%v excluded=%v", files, excluded)
+			}
+			doc, err := readInput(docPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			switch tc.name {
+			case "excluded contents changed":
+				writeInput(t, filepath.Join(dir, "README.md"), "# Dependency\n")
+			case "excluded directory added":
+				if err := os.Mkdir(filepath.Join(nested, "node_modules"), 0o700); err != nil {
+					t.Fatal(err)
+				}
+			case "excluded directory removed":
+				if err := os.Remove(dir); err != nil {
+					t.Fatal(err)
+				}
+			case "excluded directory moved":
+				if err := os.Rename(dir, filepath.Join(nested, "node_modules")); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			err = unchanged(context.Background(), root, root, opts, files, excluded,
+				map[string]input{"doc.md": doc}, profilePath, input{}, true, false)
+			if tc.wantError {
+				if err == nil || !strings.Contains(err.Error(), "excluded directory inventory changed") {
+					t.Fatalf("expected excluded-directory consistency failure, got %v", err)
+				}
+			} else if err != nil {
+				t.Fatalf("unchanged selected inputs must pass: %v", err)
+			}
+		})
+	}
+}
+
 func TestInventoryDetectsParserOmissions(t *testing.T) {
 	t.Parallel()
 	idx := index.New(t.TempDir(), scanner.ScanOptions{}, profile.Default())
