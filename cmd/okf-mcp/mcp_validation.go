@@ -123,7 +123,8 @@ func validateDocHandler(ctx context.Context, req mcp.CallToolRequest) (*mcp.Call
 		return failed(fmt.Errorf("validation root is unavailable"))
 	}
 	opts.Root = idx.Dir()
-	opts.EnableHidden = idx.ScanOptions().EnableHidden
+	scanOpts := idx.ScanOptions()
+	opts.EnableHidden, opts.ExcludeDirs = scanOpts.EnableHidden, scanOpts.ExcludeDirs
 	if req.Params.Arguments != nil {
 		if _, ok := req.Params.Arguments.(map[string]any); !ok {
 			return failed(fmt.Errorf("validation arguments must be an object"))

@@ -304,12 +304,12 @@ func TestSingleFileConsistencyDetectsNewProfile(t *testing.T) {
 		t.Fatal(err)
 	}
 	inputs := map[string]input{"note.md": original}
-	err = unchanged(context.Background(), root, path, scanner.ScanOptions{RequireRegular: true}, []string{"note.md"}, inputs, profilePath, input{}, true, true)
+	err = unchanged(context.Background(), root, path, scanner.ScanOptions{RequireRegular: true}, []string{"note.md"}, nil, inputs, profilePath, input{}, true, true)
 	if err != nil {
 		t.Fatalf("unchanged single file: %v", err)
 	}
 	writeInput(t, profilePath, adaptiveProfile)
-	err = unchanged(context.Background(), root, path, scanner.ScanOptions{RequireRegular: true}, []string{"note.md"}, inputs, profilePath, input{}, true, true)
+	err = unchanged(context.Background(), root, path, scanner.ScanOptions{RequireRegular: true}, []string{"note.md"}, nil, inputs, profilePath, input{}, true, true)
 	if err == nil || !strings.Contains(err.Error(), "profile changed") {
 		t.Fatalf("new profile was not detected: %v", err)
 	}

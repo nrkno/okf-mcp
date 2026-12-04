@@ -26,6 +26,7 @@ type GraphSnapshot struct {
 	Files         []string
 	Unindexed     []string
 	Reserved      []string
+	ExcludedDirs  []string
 }
 
 // CaptureGraph captures the selected graph without running validation. It uses
@@ -81,8 +82,8 @@ func CaptureGraph(ctx context.Context, opts Options) (*GraphSnapshot, error) {
 	if err := checkScope(root, scope, false); err != nil {
 		return nil, err
 	}
-	scanOpts := scanner.ScanOptions{EnableHidden: opts.EnableHidden, RequireRegular: true}
-	files, docPaths, err := inventory(root, scope, scanOpts)
+	scanOpts := scanner.ScanOptions{EnableHidden: opts.EnableHidden, RequireRegular: true, ExcludeDirs: opts.ExcludeDirs}
+	files, docPaths, excluded, err := inventory(root, scope, scanOpts)
 	if err != nil {
 		return nil, err
 	}
@@ -107,7 +108,7 @@ func CaptureGraph(ctx context.Context, opts Options) (*GraphSnapshot, error) {
 	snapshot := &GraphSnapshot{
 		Graph: idx.Graph(), Scope: displayPath(root, scope),
 		ProfilePath: displayPath(root, profilePath), ProfileLoaded: !profileMissing,
-		Files: files, Unindexed: []string{}, Reserved: []string{},
+		Files: files, Unindexed: []string{}, Reserved: []string{}, ExcludedDirs: excluded,
 	}
 	for _, path := range files {
 		if !docPaths[path] {
@@ -116,7 +117,7 @@ func CaptureGraph(ctx context.Context, opts Options) (*GraphSnapshot, error) {
 			snapshot.Unindexed = append(snapshot.Unindexed, path)
 		}
 	}
-	if err := unchanged(ctx, root, scope, scanOpts, files, inputs, profilePath, profileInput, profileMissing, false); err != nil {
+	if err := unchanged(ctx, root, scope, scanOpts, files, excluded, inputs, profilePath, profileInput, profileMissing, false); err != nil {
 		return nil, err
 	}
 	if err := resources.unchanged(ctx); err != nil {

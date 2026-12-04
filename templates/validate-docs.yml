@@ -43,6 +43,11 @@ spec:
       default: 'false'
       options: ['true', 'false']
       description: Include hidden directories except VCS internals.
+    exclude-dirs:
+      type: string
+      default: ''
+      regex: '\A[^\x00\r\n]*\z'
+      description: Comma-separated exact directory basenames; node_modules is always excluded.
     timeout:
       type: string
       default: 30s
@@ -80,6 +85,7 @@ spec:
         IFS= read -r OKF_MODE
         IFS= read -r OKF_ENABLE_HIDDEN
         IFS= read -r OKF_TIMEOUT
+        IFS= read -r OKF_EXCLUDE_DIRS
       }
       bind_inputs <<'OKF_VALIDATION_INPUTS'
       value:$[[ inputs.source-ref ]]
@@ -90,6 +96,7 @@ spec:
       value:$[[ inputs.mode ]]
       value:$[[ inputs.enable-hidden ]]
       value:$[[ inputs.timeout ]]
+      value:$[[ inputs.exclude-dirs ]]
       OKF_VALIDATION_INPUTS
       OKF_SOURCE_REF=${OKF_SOURCE_REF#value:}
       OKF_WORKING_DIRECTORY=${OKF_WORKING_DIRECTORY#value:}
@@ -99,8 +106,9 @@ spec:
       OKF_MODE=${OKF_MODE#value:}
       OKF_ENABLE_HIDDEN=${OKF_ENABLE_HIDDEN#value:}
       OKF_TIMEOUT=${OKF_TIMEOUT#value:}
+      OKF_EXCLUDE_DIRS=${OKF_EXCLUDE_DIRS#value:}
       export OKF_SOURCE_REF OKF_WORKING_DIRECTORY OKF_PATH OKF_PROFILE
-      export OKF_REQUIRE_PROFILE OKF_MODE OKF_ENABLE_HIDDEN OKF_TIMEOUT
+      export OKF_REQUIRE_PROFILE OKF_MODE OKF_ENABLE_HIDDEN OKF_TIMEOUT OKF_EXCLUDE_DIRS
       command -v setsid >/dev/null 2>&1 || fail 'setsid is unavailable'
       printf '%s\n' "${OKF_SOURCE_REF:-}" | grep -Eq '^[0-9a-f]{40}$' || fail 'source-ref must be a full lowercase commit SHA'
       test "${#OKF_SOURCE_REF}" -eq 40 || fail 'source-ref must be a full lowercase commit SHA'

@@ -66,6 +66,7 @@ func ciScriptCommand(t *testing.T, ctx context.Context, workspace, runnerTemp st
 		"OKF_MODE=all",
 		"OKF_ENABLE_HIDDEN=false",
 		"OKF_TIMEOUT=30s",
+		"OKF_EXCLUDE_DIRS=",
 		"RUNNER_TEMP="+runnerTemp,
 		"TMPDIR="+runnerTemp,
 		"GITHUB_OUTPUT="+filepath.Join(runnerTemp, "output"),
@@ -207,6 +208,17 @@ func TestCIValidationScript(t *testing.T) {
 		}
 		graphCLIWrite(t, workspace, "docs/.hidden/bad.md", "# Missing frontmatter\n")
 		ciRunScript(t, workspace, map[string]string{"OKF_ENABLE_HIDDEN": "true"}, 1, true)
+	})
+	t.Run("dependency and custom directory exclusions", func(t *testing.T) {
+		workspace := graphCLIFixture(t)
+		graphCLIWrite(t, workspace, "docs/node_modules/pkg/README.md", "# Third-party readme\n")
+		graphCLIWrite(t, workspace, "docs/generated/README.md", "# Generated output\n")
+		graphCLIWrite(t, workspace, "docs/cache-dir/README.md", "# Cached output\n")
+		report := ciRunScript(t, workspace, map[string]string{"OKF_EXCLUDE_DIRS": "generated,cache-dir"}, 0, true)
+		if !report.Complete || strings.Join(report.ExcludedDirectories, ",") != "docs/cache-dir,docs/generated,docs/node_modules" {
+			t.Fatalf("CI exclusions not reflected in the report: %+v", report)
+		}
+		ciRunScript(t, workspace, map[string]string{"OKF_EXCLUDE_DIRS": "generated,"}, 2, false)
 	})
 	t.Run("required and optional profiles", func(t *testing.T) {
 		workspace := t.TempDir()

@@ -96,6 +96,14 @@ case "${OKF_REQUIRE_PROFILE-true}" in
   *) fail 'require-profile must be true or false' ;;
 esac
 
+exclude_dirs=()
+if [[ -n "${OKF_EXCLUDE_DIRS:-}" ]]; then
+  case "$OKF_EXCLUDE_DIRS" in
+    *$'\r'*|*$'\n'*|,*|*,|*,,*) fail 'exclude-dirs must contain nonempty comma-separated names' ;;
+  esac
+  IFS=, read -r -a exclude_dirs <<< "$OKF_EXCLUDE_DIRS"
+fi
+
 working_dir=$(cd -- "$workspace" 2>/dev/null && cd -- "${OKF_WORKING_DIRECTORY-.}" 2>/dev/null && pwd -P) || fail 'working directory is unavailable'
 within "$working_dir" "$workspace" || fail 'working directory must stay inside the caller workspace'
 if [[ -n "${OKF_PROFILE:-}" ]]; then
@@ -150,6 +158,9 @@ args=("$mode_flag" --path "${OKF_PATH-.}" --format json --timeout "${OKF_TIMEOUT
 [[ -z "${OKF_PROFILE:-}" ]] || args+=(--profile "$OKF_PROFILE")
 [[ "${OKF_REQUIRE_PROFILE-true}" != true ]] || args+=(--require-profile)
 [[ "${OKF_ENABLE_HIDDEN-false}" != true ]] || args+=(--enable-hidden)
+for name in "${exclude_dirs[@]}"; do
+  args+=(--exclude-dir "$name")
+done
 
 cd -- "$working_dir" 2>/dev/null || fail 'working directory became unavailable before validation'
 setsid "$build_dir/okf-mcp" "${args[@]}" > "$build_dir/report.json" 2> "$build_dir/validator.stderr" &

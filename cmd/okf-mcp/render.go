@@ -77,6 +77,7 @@ func renderToStreams(parent context.Context, opts checker.Options, presentation 
 		outputOpts.Scope, outputOpts.ProfileLoaded = snapshot.Scope, snapshot.ProfileLoaded
 		outputOpts.ProfilePath, outputOpts.InputSHA256 = snapshot.ProfilePath, snapshot.InputSHA256
 		outputOpts.Unindexed, outputOpts.Reserved = snapshot.Unindexed, snapshot.Reserved
+		outputOpts.ExcludedDirs = snapshot.ExcludedDirs
 		data, err := render.Render(ctx, snapshot.Graph, outputOpts)
 		completed <- result{snapshot: snapshot, data: data, err: err}
 	}()
@@ -107,6 +108,9 @@ func renderToStreams(parent context.Context, opts checker.Options, presentation 
 	var diagnostics strings.Builder
 	if !snapshot.ProfileLoaded {
 		fmt.Fprintln(&diagnostics, "okf-mcp: no profile loaded; concept relationships are untyped")
+	}
+	for _, path := range snapshot.ExcludedDirs {
+		fmt.Fprintf(&diagnostics, "okf-mcp: excluded directory %q\n", path)
 	}
 	for _, path := range snapshot.Unindexed {
 		fmt.Fprintf(&diagnostics, "okf-mcp: excluded non-concept %q (no recognized frontmatter or non-empty type)\n", path)

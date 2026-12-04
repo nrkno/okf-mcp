@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -54,6 +55,7 @@ func New(dir string, opts scanner.ScanOptions, prof *profile.Profile) *Index {
 	if prof == nil {
 		prof = profile.Default()
 	}
+	opts.ExcludeDirs = slices.Clone(opts.ExcludeDirs)
 	return &Index{dir: dir, scanOpts: opts, profile: prof}
 }
 
@@ -65,7 +67,9 @@ func (idx *Index) Dir() string {
 
 // ScanOptions returns the immutable scan configuration selected at startup.
 func (idx *Index) ScanOptions() scanner.ScanOptions {
-	return idx.scanOpts
+	opts := idx.scanOpts
+	opts.ExcludeDirs = slices.Clone(opts.ExcludeDirs)
+	return opts
 }
 
 // Rebuild scans idx.dir, parses every .md file, and replaces the internal doc
@@ -79,6 +83,14 @@ func (idx *Index) Rebuild() error {
 	result, err := scanner.ScanAll(idx.dir, idx.scanOpts)
 	if err != nil {
 		return fmt.Errorf("index: scan %s: %w", idx.dir, err)
+	}
+
+	for _, path := range result.ExcludedDirs {
+		rel, err := filepath.Rel(idx.dir, path)
+		if err != nil {
+			return fmt.Errorf("index: excluded directory %q: %w", path, err)
+		}
+		fmt.Fprintf(os.Stderr, "okf-mcp: excluded directory %q\n", filepath.ToSlash(rel))
 	}
 
 	var docs []parser.Doc

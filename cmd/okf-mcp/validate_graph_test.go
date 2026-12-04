@@ -25,6 +25,9 @@ type graphCLIReport struct {
 	ProfileLoaded         bool   `json:"profile_loaded"`
 	ProfileRequired       bool   `json:"profile_required"`
 	TypeVocabularyChecked bool   `json:"type_vocabulary_checked"`
+	ExcludedDirectories   []string `json:"excluded_directories"`
+	ChecksCompleted       []string `json:"checks_completed"`
+	ChecksNotCompleted    []string `json:"checks_not_completed"`
 	ChecksSkipped         []struct {
 		Check  string `json:"check"`
 		Reason string `json:"reason"`

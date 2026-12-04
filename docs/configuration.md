@@ -3,7 +3,7 @@ type: Configuration
 title: Configuration
 description: How to register okf-mcp in MCP hosts and configure repository profiles, CLI flags, working directories, graph validation and graph rendering.
 tags: [configuration, mcp, opencode, claude, permissions, client-setup, multi-bundle, hidden, okf-profile]
-timestamp: 2026-12-03T16:22:40Z
+timestamp: 2026-12-04T11:23:00+01:00
 ---
 
 # Configuration
@@ -72,7 +72,7 @@ All validation modes share these exit codes:
 
 ### Rendering mode
 
-`--render` exports the selected graph. `--render-format` accepts `mermaid` (default), `text`, `dot`, `json` or `html`. The artifact goes to stdout and diagnostics to stderr. `--path`, `--profile`, `--require-profile`, `--enable-hidden` and `--timeout` apply to rendering as well as validation.
+`--render` exports the selected graph. `--render-format` accepts `mermaid` (default), `text`, `dot`, `json` or `html`. The artifact goes to stdout and diagnostics to stderr. `--path`, `--profile`, `--require-profile`, `--enable-hidden`, `--exclude-dir` and `--timeout` apply to rendering as well as validation.
 
 ```bash
 okf-mcp --render --path docs > okf-graph.mmd
@@ -93,7 +93,7 @@ Do not combine `--render` with a validation mode. All `--render-*` options requi
 
 ### CI integration inputs
 
-The reusable GitHub action and GitLab remote template use `mode: all` and `require-profile: 'true'` by default. Their focused modes are `documents`, `profile` and `graph`. Both accept `working-directory`, `path`, `profile`, `require-profile`, `enable-hidden` and `timeout`, and always request JSON output. Set `require-profile: 'false'` and leave `profile` empty to permit intentional profile-free CI. Paths resolve from the selected validation root, with the caller workspace as the outer containment boundary.
+The reusable GitHub action and GitLab remote template use `mode: all` and `require-profile: 'true'` by default. Their focused modes are `documents`, `profile` and `graph`. Both accept `working-directory`, `path`, `profile`, `require-profile`, `enable-hidden`, `exclude-dirs` and `timeout`, and always request JSON output. Set `require-profile: 'false'` and leave `profile` empty to permit intentional profile-free CI. Paths resolve from the selected validation root, with the caller workspace as the outer containment boundary.
 
 Pin the GitHub action's `uses` reference to a reviewed full commit. For GitLab, pin the remote-include URL and required `source-ref` input to the same commit; `job-name` and `stage` let the added job fit an existing pipeline. The template does not replace global workflow or stage configuration. See [CI Documentation Validation](/docs/ci-validation.md) for exact defaults, root merge-request rules and consumption examples.
 
@@ -108,6 +108,18 @@ okf-mcp --validate-graph --path docs
 ```
 
 The selected directory must remain within cwd. Paths in findings and root-relative links retain cwd as their root; only selected documents participate in the graph. Choose a selection containing all required concept endpoints. `--path` does not change the MCP server's scan root.
+
+### `--exclude-dir NAME`
+
+`node_modules` directories and matching symlink entries are always outside the scan, at any descendant depth. Repeated `--exclude-dir NAME` options add exact, case-sensitive directory basenames. Names are literal, not glob patterns or paths; Markdown filenames are not accepted. For example:
+
+```sh
+okf-mcp --validate --exclude-dir generated --exclude-dir build-output
+okf-mcp --render --exclude-dir generated --render-format html > graph.html
+okf-mcp --enable-hidden --exclude-dir generated
+```
+
+Pass the same flags when registering the MCP server; its validation calls inherit the startup directory exclusions. For CI, use `exclude-dirs: 'generated,build-output'`. Directly selecting an excluded subtree is an error. Reports list observed dependency/custom exclusions, and declared graph relationships targeting excluded concepts remain dangling. Hidden-directory and VCS policies continue to apply independently. Choose additional exclusions carefully: they define the corpus boundary, not a way to silence findings inside the intended corpus.
 
 ### `--enable-hidden`
 
@@ -126,7 +138,7 @@ okf-mcp --validate-docs --enable-hidden
 
 **VCS always-skip list (I-19).** The flag is opt-in for general hidden directories, but the VCS internals (`.git`, `.hg`, `.svn`) are **always** skipped regardless of the flag. This is a structural safety guard, not a policy knob — even with `--enable-hidden`, no VCS content is ever indexed. If you have a non-standard VCS tool that produces a directory you actually want indexed, do not place it under a name in the skip list.
 
-**Default is off.** When `--enable-hidden` is not set, scanner behavior is byte-identical to pre-flag behavior — every dot-dir is skipped, including the canonical `.opencode/architecture/` bundle shipped with this repo's own docs tooling. If your repo places an OKF bundle under `.opencode/`, you must launch `okf-mcp` with the flag to see it.
+**Default is off.** When `--enable-hidden` is not set, every dot-dir is skipped, independently of dependency/custom exclusions, including the canonical `.opencode/architecture/` bundle shipped with this repo's own docs tooling. If your repo places an OKF bundle under `.opencode/`, you must launch `okf-mcp` with the flag to see it.
 
 ### `--profile string`
 

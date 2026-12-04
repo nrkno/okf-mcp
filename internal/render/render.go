@@ -32,6 +32,7 @@ type Options struct {
 	InputSHA256   string
 	Unindexed     []string
 	Reserved      []string
+	ExcludedDirs  []string
 }
 
 // ValidateFormat rejects unsupported output formats before any corpus reads.
@@ -101,6 +102,7 @@ type document struct {
 	Dangling       []dangling    `json:"dangling"`
 	UnindexedFiles []string      `json:"unindexed_files"`
 	ReservedFiles  []string      `json:"reserved_files"`
+	ExcludedDirs   []string      `json:"excluded_directories,omitempty"`
 	View           *viewMetadata `json:"view,omitempty"`
 }
 
@@ -137,6 +139,7 @@ func collect(ctx context.Context, g *graph.Graph, opts Options) (document, error
 		Nodes: []node{}, Edges: []edge{}, Dangling: []dangling{},
 		UnindexedFiles: append([]string{}, opts.Unindexed...),
 		ReservedFiles:  append([]string{}, opts.Reserved...),
+		ExcludedDirs:   slices.Clone(opts.ExcludedDirs),
 	}
 	if g == nil {
 		return d, fmt.Errorf("cannot render a nil graph")
@@ -147,7 +150,7 @@ func collect(ctx context.Context, g *graph.Graph, opts Options) (document, error
 	if err := validStrings(d.Scope, d.ProfilePath, d.InputSHA256); err != nil {
 		return d, err
 	}
-	for _, group := range [][]string{d.UnindexedFiles, d.ReservedFiles} {
+	for _, group := range [][]string{d.UnindexedFiles, d.ReservedFiles, d.ExcludedDirs} {
 		if err := validStrings(group...); err != nil {
 			return d, err
 		}
@@ -259,6 +262,7 @@ func renderText(ctx context.Context, d document) ([]byte, error) {
 	}{
 		{"Unindexed Markdown (no recognized frontmatter or nonempty type)", d.UnindexedFiles},
 		{"Reserved Markdown (not concepts)", d.ReservedFiles},
+		{"Excluded directories (not scanned)", d.ExcludedDirs},
 	} {
 		if len(group.paths) > 0 {
 			fmt.Fprintf(&out, "\n%s:\n", group.title)
@@ -329,7 +333,7 @@ func renderDiagram(ctx context.Context, d document, mermaid bool) ([]byte, error
 	for _, group := range []struct {
 		name  string
 		paths []string
-	}{{"unindexed", d.UnindexedFiles}, {"reserved", d.ReservedFiles}} {
+	}{{"unindexed", d.UnindexedFiles}, {"reserved", d.ReservedFiles}, {"excluded_directory", d.ExcludedDirs}} {
 		for _, path := range group.paths {
 			if err := ctx.Err(); err != nil {
 				return nil, err

@@ -3,7 +3,7 @@ type: Playbook
 title: Documentation Graph Rendering
 description: Explore documentation graphs with selectable views, filters and an offline HTML explorer, or export Mermaid, plain text, Graphviz DOT and versioned JSON with explicit provenance and omissions.
 tags: [graph, rendering, mermaid, graphviz, html, cli, export, documentation]
-timestamp: 2026-12-03T17:02:49Z
+timestamp: 2026-12-04T11:23:00+01:00
 ---
 
 # Documentation Graph Rendering
@@ -120,12 +120,13 @@ These options share their meaning with [Configuration](/docs/configuration.md):
 | `--path` | Select a real directory inside the working directory; symlink and VCS-directory selections are rejected |
 | `--profile` | Load this profile instead of root `.okf-profile.yaml`; an explicit path must exist and parse strictly |
 | `--require-profile` | Fail if automatic profile discovery finds no file |
-| `--enable-hidden` | Include hidden directories; `.git`, `.hg` and `.svn` remain excluded |
+| `--enable-hidden` | Include hidden directories; VCS internals and dependency/custom exclusions remain excluded |
+| `--exclude-dir NAME` | Repeatable exact basename exclusions at any descendant depth; `node_modules` is always excluded |
 | `--timeout` | Positive capture/rendering duration, default `30s` |
 
 Without a discovered profile, rendering succeeds with a stderr notice and all concept relationships are `untyped`, except when the semantic view or another explicit profile requirement was selected. An existing invalid profile is an error; rendering does not fall back to the empty profile after a parse failure. A profile provides relationship classification, but rendering does not apply its closed concept vocabulary or graph obligations. For example, a document with a new, undeclared type remains visible so that the graph can be inspected before the profile is updated.
 
-The scanner shares the validation scope policy: it rejects Markdown symlinks, symlinked directories and non-regular Markdown inputs, but ignores unrelated non-Markdown symlinks to non-directory or missing targets. Target metadata is inspected only to distinguish directories, without traversing links or reading linked content. Other target metadata errors fail capture. The selected profile must still be a regular file. It checks ordinary resource targets inside the working-directory root and rejects symlink components or unsupported resource kinds. File read failures and changing captured inputs prevent an export from being published.
+The scanner shares the validation scope policy: it prunes `node_modules` and configured directory basenames before traversal or target inspection. Explicit selection inside a pruned directory fails. Observed exclusions are listed in diagnostics and JSON/HTML capture metadata and rechecked before publication. It rejects Markdown symlinks, symlinked directories and non-regular Markdown inputs, but ignores unrelated non-Markdown symlinks to non-directory or missing targets. Target metadata is inspected only to distinguish directories, without traversing links or reading linked content. Other target metadata errors fail capture. The selected profile must still be a regular file. It checks ordinary resource targets inside the working-directory root and rejects symlink components or unsupported resource kinds. File read failures and changing captured inputs prevent an export from being published.
 
 ## What is represented
 
@@ -144,7 +145,7 @@ The existing link extractor strips query/fragment suffixes from file links and d
 
 ## JSON contract
 
-`--render-format json` with the full view and no filters retains the complete `schema_version: 1` export byte for byte, including when `--render-view full` is explicit. Other view selections or filters use `schema_version: 2`, retaining the canonical record shapes and adding selection and display-projection metadata. These are graph export schemas, separate from the validation report schema. Collections are arrays, including when empty; no timestamp or absolute checkout root is inserted.
+`--render-format json` with the full view and no filters retains `schema_version: 1`, including when `--render-view full` is explicit. The optional `excluded_directories` field is additive and omitted when no dependency/custom entries were pruned. Other view selections or filters use `schema_version: 2`, retaining the canonical record shapes and adding selection and display-projection metadata. These are graph export schemas, separate from the validation report schema. Collections are arrays, including when empty; no timestamp or absolute checkout root is inserted.
 
 | Field | Meaning |
 |---|---|
@@ -158,6 +159,7 @@ The existing link extractor strips query/fragment suffixes from file links and d
 | `dangling` | Unresolved references, sorted by source, raw target, heading and line |
 | `unindexed_files` | Sorted non-reserved Markdown paths omitted by the parser gate |
 | `reserved_files` | Sorted selected `index.md` and `log.md` paths |
+| `excluded_directories` | Optional sorted root-relative dependency/custom directory entries pruned before scanning |
 
 Each `nodes` entry has `file_path`, `type`, `title`, `description`, `tags` and `bundle`. `file_path` is the concept identity; titles need not be unique. `tags` preserves source order. Each `edges` entry has `source`, `target`, `type`, `heading` and `line`. A `dangling` entry has `source`, `target`, `heading` and `line`; its target is the raw authored destination, not a resolved concept path. Lines are relative to the Markdown body after frontmatter, starting at 1.
 

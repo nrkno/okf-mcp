@@ -20,6 +20,9 @@ inputs:
   enable-hidden:
     description: 'Include hidden documentation directories: true or false. VCS internals remain excluded.'
     default: 'false'
+  exclude-dirs:
+    description: Comma-separated exact directory basenames to exclude at any depth; node_modules is always excluded.
+    default: ''
   timeout:
     description: Positive Go duration limiting validation, for example 30s or 2m. The workflow job timeout separately bounds setup and build.
     default: 30s
@@ -50,6 +53,7 @@ runs:
         OKF_PROFILE: ${{ inputs.profile }}
         OKF_REQUIRE_PROFILE: ${{ inputs.require-profile }}
         OKF_ENABLE_HIDDEN: ${{ inputs.enable-hidden }}
+        OKF_EXCLUDE_DIRS: ${{ inputs.exclude-dirs }}
         OKF_TIMEOUT: ${{ inputs.timeout }}
       run: bash "$OKF_SOURCE_DIR/ci/run-validation.sh"
 

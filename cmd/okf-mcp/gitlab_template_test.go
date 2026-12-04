@@ -148,7 +148,7 @@ case "$1" in
     if test "$OKF_TEST_CASE" != missing-runner; then
       mkdir -p "$source_dir/ci"
       cat > "$source_dir/ci/run-validation.sh" <<'RUNNER'
-printf '%s\0' "$OKF_WORKING_DIRECTORY" "$OKF_PATH" "$OKF_PROFILE" "$OKF_MODE" "$OKF_ENABLE_HIDDEN" "$OKF_TIMEOUT" "$OKF_REQUIRE_PROFILE" > "$OKF_TEST_INPUTS"
+printf '%s\0' "$OKF_WORKING_DIRECTORY" "$OKF_PATH" "$OKF_PROFILE" "$OKF_MODE" "$OKF_ENABLE_HIDDEN" "$OKF_TIMEOUT" "$OKF_REQUIRE_PROFILE" "$OKF_EXCLUDE_DIRS" > "$OKF_TEST_INPUTS"
 printf '{"bootstrap_test":true}\n'
 exit "$OKF_TEST_EXIT"
 RUNNER
@@ -186,6 +186,7 @@ func TestGitLabTemplateBootstrap(t *testing.T) {
 				configured["mode"] = "graph"
 				configured["enable-hidden"] = "true"
 				configured["timeout"] = "2m"
+				configured["exclude-dirs"] = "generated,$(touch EXCLUDE_EXECUTED)"
 			}
 			if tc.name == "delimiter-input" {
 				configured["path"] = "OKF_VALIDATION_INPUTS"
@@ -222,6 +223,7 @@ func TestGitLabTemplateBootstrap(t *testing.T) {
 				"OKF_MODE=profile",
 				"OKF_ENABLE_HIDDEN=true",
 				"OKF_TIMEOUT=1ns",
+				"OKF_EXCLUDE_DIRS=docs",
 				"OKF_REQUIRE_PROFILE=false",
 			)
 			if tc.name == "invalid-inherited-ref" {
@@ -289,7 +291,7 @@ func TestGitLabTemplateBootstrap(t *testing.T) {
 			}
 			if tc.name != "fetch-failure" && tc.name != "wrong-commit" && tc.name != "missing-runner" && tc.name != "cancel" {
 				received, err := os.ReadFile(filepath.Join(control, "inputs"))
-				want := strings.Join([]string{inputs["working-directory"], inputs["path"], inputs["profile"], inputs["mode"], inputs["enable-hidden"], inputs["timeout"], inputs["require-profile"], ""}, "\x00")
+				want := strings.Join([]string{inputs["working-directory"], inputs["path"], inputs["profile"], inputs["mode"], inputs["enable-hidden"], inputs["timeout"], inputs["require-profile"], inputs["exclude-dirs"], ""}, "\x00")
 				if err != nil || string(received) != want {
 					t.Errorf("declared input values changed in transit: got %q, want %q (%v)", received, want, err)
 				}
@@ -301,7 +303,7 @@ func TestGitLabTemplateBootstrap(t *testing.T) {
 func TestGitLabTemplateRejectsInputDataBreakout(t *testing.T) {
 	// GitLab uses RE2 for input regex validation before interpolation. Exercise
 	// the declared constraints for every value embedded in the data block.
-	for _, name := range []string{"source-ref", "working-directory", "path", "profile", "require-profile", "mode", "enable-hidden", "timeout"} {
+	for _, name := range []string{"source-ref", "working-directory", "path", "profile", "require-profile", "mode", "enable-hidden", "timeout", "exclude-dirs"} {
 		for _, value := range []string{"line\nbreak", "carriage\rreturn", "zero\x00byte", "\nOKF_VALIDATION_INPUTS\ntouch SHELL_EXECUTED\n"} {
 			t.Run(name+"/"+strconv.Quote(value), func(t *testing.T) {
 				if _, _, err := gitlabBootstrap(t, map[string]string{name: value}); err == nil {
