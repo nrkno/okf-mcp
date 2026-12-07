@@ -11,11 +11,12 @@ import (
 
 // Doc holds the indexed metadata for a single markdown file.
 type Doc struct {
-	Title       string
-	Description string
-	Type        string
-	Tags        []string
-	FilePath    string // set from the path argument, not from frontmatter
+	Title        string
+	Description  string
+	Type         string
+	Tags         []string
+	ExternalRefs []ExternalReference
+	FilePath     string // set from the path argument, not from frontmatter
 	// BodyOffset is the byte offset of the first character after the closing
 	// "---\n" delimiter in the raw file bytes — i.e. where the markdown body
 	// starts. Slicing fileContent[doc.BodyOffset:] yields the body only.
@@ -34,10 +35,11 @@ type FrontmatterInfo struct {
 
 // frontmatter is the YAML structure we unmarshal into.
 type frontmatter struct {
-	Title       string   `yaml:"title"`
-	Description string   `yaml:"description"`
-	Type        string   `yaml:"type"`
-	Tags        []string `yaml:"tags"`
+	Title        string    `yaml:"title"`
+	Description  string    `yaml:"description"`
+	Type         string    `yaml:"type"`
+	Tags         []string  `yaml:"tags"`
+	ExternalRefs yaml.Node `yaml:"external_refs"`
 }
 
 // DetectFrontmatter checks if content starts with "---\n" and has a closing
@@ -92,29 +94,49 @@ func ParseContent(path string, data []byte) (Doc, bool, error) {
 	if err := DecodeFrontmatter(fmInfo.YAMLBlock, &fm); err != nil {
 		return Doc{}, false, err
 	}
-
-	// type is required (invariant I-3)
+	// Other Markdown formats may use the same extension key for their own metadata.
 	if fm.Type == "" {
 		return Doc{}, false, nil
 	}
-
-	doc := Doc{
-		Title:       fm.Title,
-		Description: fm.Description,
-		Type:        fm.Type,
-		Tags:        fm.Tags,
-		FilePath:    path,
-		BodyOffset:  fmInfo.BodyOffset,
+	doc, err := fm.document()
+	if err != nil {
+		return Doc{}, false, err
 	}
+	doc.FilePath = path
+	doc.BodyOffset = fmInfo.BodyOffset
 
-	if fm.Title == "" {
+	if doc.Title == "" {
 		fmt.Fprintf(os.Stderr, "okf-mcp: WARN: %q: missing title\n", path)
 	}
-	if fm.Description == "" {
+	if doc.Description == "" {
 		fmt.Fprintf(os.Stderr, "okf-mcp: WARN: %q: missing description\n", path)
 	}
 
 	return doc, true, nil
+}
+
+// ParseMetadata decodes all OKF fields for explicit document validation, including
+// declarations in files whose missing type prevents their admission to the index.
+func ParseMetadata(block string) (Doc, error) {
+	var fm frontmatter
+	if err := DecodeFrontmatter(block, &fm); err != nil {
+		return Doc{}, err
+	}
+	return fm.document()
+}
+
+func (fm *frontmatter) document() (Doc, error) {
+	refs, err := parseExternalReferences(&fm.ExternalRefs)
+	if err != nil {
+		return Doc{}, err
+	}
+	return Doc{
+		Title:        fm.Title,
+		Description:  fm.Description,
+		Type:         fm.Type,
+		Tags:         fm.Tags,
+		ExternalRefs: refs,
+	}, nil
 }
 
 // DecodeFrontmatter consumes the entire YAML block. yaml.Unmarshal alone can

@@ -3,7 +3,7 @@ type: Architecture
 title: OKF Standard
 description: The Open Knowledge Format v0.1 document convention, indexing rules, reserved files, and distinction between validator checks and authoring obligations.
 tags: [okf, frontmatter, standard, conventions, index, log]
-timestamp: 2026-12-03T13:22:05Z
+timestamp: 2026-12-07T12:26:05Z
 ---
 
 # OKF Standard
@@ -32,9 +32,27 @@ timestamp: 2026-07-15T00:00:00Z
 | `title` | Strongly recommended | **3×** | Primary match signal; missing → warning to stderr, still indexed |
 | `description` | Strongly recommended | **1×** | Secondary match signal; missing → warning to stderr, still indexed |
 | `tags` | Strongly recommended | **2×** | Tag-filtered search; missing → indexed with no tags |
+| `external_refs` | Optional | — | Declares repository files, code symbols and tests associated with this document |
 | `timestamp` | NRK convention | — | ISO 8601 timestamp of last significant edit; always include |
 
-Valid YAML frontmatter with non-empty `type` is the navigation indexing gate. The other fields improve retrieval rather than preventing indexing. Single-file and whole-corpus document validation report errors for missing/invalid frontmatter or empty type, and warnings for missing retrieval fields. Validation inventories every selected Markdown file before parsing, including reserved files, so malformed documents cannot disappear from its results. Document errors and warnings fail validation; notifications remain informational. Timestamps and tag-case/style conventions are not enforced by the validator.
+The parser checks the frontmatter and looks for a nonempty `type` before it interprets `external_refs`. Graph capture leaves a file without `type` unindexed even if another Markdown format uses that key for unrelated metadata. In an admitted concept, malformed declarations abort strict capture. Explicit document validation checks every selected Markdown file and reports invalid declarations or a missing type as `E2`. The validator also warns about missing retrieval fields and applies separate rules to reserved files. Errors and warnings fail validation. Timestamps and tag-case conventions are authoring requirements only.
+
+### External references
+
+`external_refs` is a YAML sequence of mappings. Each mapping describes one target in the repository. For example:
+
+```yaml
+external_refs:
+  - relation: implemented_by
+    path: src/parser.py
+    symbol: Parser.parse
+  - relation: verified_by
+    path: tests/test_parser.py
+```
+
+Each entry requires a lower_snake_case `relation` beginning with a letter and a canonical repository-relative file `path` using forward slashes. An optional `symbol` identifies an exact, case-sensitive name within that file. Omit `symbol` for a file-level declaration. Values must be nonempty YAML strings without surrounding whitespace or control characters. Unknown fields, duplicate fields and repeated identical declarations are errors.
+
+Authors choose the relation independently of the document relationship profile. The declaration supplies an input for a code index or test runner. It adds no concept edge or cardinality credit. Call `external_references` with `document` for forward lookup, or with `path` and an optional `symbol` for inverse lookup.
 
 ## Type vocabulary
 

@@ -3,7 +3,7 @@ type: Playbook
 title: Documentation Graph Rendering
 description: Explore documentation graphs with selectable views, filters and an offline HTML explorer, or export Mermaid, plain text, Graphviz DOT and versioned JSON with explicit provenance and omissions.
 tags: [graph, rendering, mermaid, graphviz, html, cli, export, documentation]
-timestamp: 2026-12-04T12:53:44Z
+timestamp: 2026-12-07T11:39:21Z
 ---
 
 # Documentation Graph Rendering
@@ -156,6 +156,7 @@ The existing link extractor strips query/fragment suffixes from file links and d
 | `input_sha256` | Fingerprint of the full captured scope's profile/optional ignore policy/Markdown bytes and observed resource path/existence/kind states, before display filtering |
 | `nodes` | Included indexed concepts, sorted by `file_path`; never synthetic aggregate groups |
 | `edges` | Included authored forward relationships, sorted by source, target, type, heading and line; duplicate occurrences retain provenance |
+| `external_refs` | Optional declarations from included concepts, sorted by document, relation, path and symbol. Both JSON schemas omit the field when no declarations are included. |
 | `dangling` | Unresolved references, sorted by source, raw target, heading and line |
 | `unindexed_files` | Sorted non-reserved Markdown paths omitted by the parser gate |
 | `reserved_files` | Sorted selected `index.md` and `log.md` paths |
@@ -163,6 +164,8 @@ The existing link extractor strips query/fragment suffixes from file links and d
 | `ignore_file` | Root `.okfignore` when loaded |
 | `ignored_files` | Optional sorted root-relative ignored Markdown files and symlink entries |
 | `ignored_directories` | Optional sorted root-relative pruned directories matched by ignore rules |
+
+The HTML concept inspector shows each selected document’s declared external targets as literal path and symbol text. File and symbol declarations do not add diagram nodes, edges, dangling references or profile cardinality. Verifying a declaration requires a separate check of the target checkout. See [MCP Tools Reference](/docs/tools.md#external_references).
 
 Each `nodes` entry has `file_path`, `type`, `title`, `description`, `tags` and `bundle`. `file_path` is the concept identity; titles need not be unique. `tags` preserves source order. Each `edges` entry has `source`, `target`, `type`, `heading` and `line`. A `dangling` entry has `source`, `target`, `heading` and `line`; its target is the raw authored destination, not a resolved concept path. Lines are relative to the Markdown body after frontmatter, starting at 1.
 

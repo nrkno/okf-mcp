@@ -1,14 +1,21 @@
 ---
 type: API Reference
 title: MCP Tools Reference
-description: Complete reference for the thirteen MCP tools exposed by okf-mcp — list_tags, list_docs, get_doc, validate_doc, get_index, get_log, and the graph tools (graph_concept, graph_relationships, graph_trace, graph_search, graph_integrity, graph_coverage, graph_context) — including parameters, response shapes, scoring, multi-bundle behavior, and error codes.
-tags: [api, tools, list-tags, list-docs, get-doc, validate-doc, get-index, get-log, graph-concept, graph-relationships, graph-trace, graph-search, graph-integrity, graph-coverage, graph-context, mcp, scoring, match, multi-bundle, bundle, graph]
-timestamp: 2026-12-04T12:53:44Z
+description: Complete reference for the fourteen MCP tools exposed by okf-mcp — list_tags, list_docs, get_doc, validate_doc, get_index, get_log, external_references, and the graph tools (graph_concept, graph_relationships, graph_trace, graph_search, graph_integrity, graph_coverage, graph_context) — including parameters, response shapes, scoring, multi-bundle behavior, and error codes.
+tags: [api, tools, list-tags, list-docs, get-doc, validate-doc, get-index, get-log, graph-concept, graph-relationships, graph-trace, graph-search, graph-integrity, graph-coverage, graph-context, external-references, mcp, scoring, match, multi-bundle, bundle, graph]
+timestamp: 2026-12-07T11:39:21Z
+external_refs:
+  - relation: implemented_by
+    path: cmd/okf-mcp/external_references.go
+    symbol: externalReferencesHandler
+  - relation: verified_by
+    path: cmd/okf-mcp/external_references_test.go
+    symbol: TestMCPExternalReferenceNavigation
 ---
 
 # MCP Tools Reference
 
-`okf-mcp` exposes navigation and analysis tools over the MCP stdio protocol. Navigation tools rebuild their index on every call; `validate_doc` independently captures and checks the current selected files. Document edits are reflected without restarting the server. Navigation retains the startup-loaded profile, while validation rereads the selected profile for each call.
+`okf-mcp` exposes navigation and analysis tools over the MCP stdio protocol. Navigation tools rebuild their index on every call; `validate_doc` independently captures and checks the current selected files. Document edits are reflected without restarting the server. Document graph navigation uses the startup-loaded profile. Validation and `external_references` reread the selected profile on each call.
 
 ## `list_tags`
 
@@ -353,6 +360,36 @@ When no `log.md` is found or one is malformed, `get_log` never silently returns 
 ```
 
 ---
+
+## `external_references`
+
+List declarations connecting OKF documents to repository files, code symbols or tests. For example, this document declares its own implementation and integration test in its YAML frontmatter:
+
+```yaml
+external_refs:
+  - relation: implemented_by
+    path: cmd/okf-mcp/external_references.go
+    symbol: externalReferencesHandler
+  - relation: verified_by
+    path: cmd/okf-mcp/external_references_test.go
+    symbol: TestMCPExternalReferenceNavigation
+```
+
+Each entry requires a `relation` in lower_snake_case starting with a letter and a canonical repository-relative `path` with forward slashes. The optional `symbol` is an exact name understood by the consumer, such as a function or a qualified method. Omit it to declare a file. All values must be nonempty YAML strings without surrounding whitespace or control characters. Duplicate declarations, duplicate fields and unknown entry fields fail document validation with `E2`. The relation vocabulary is independent of the document graph profile.
+
+| Argument | Lookup |
+|---|---|
+| `document` | Slash-separated, repository-relative path of the source document. |
+| `relation` | Authored relation, such as `implemented_by` or `verified_by`. |
+| `path` | Repository-relative target path. Use this for inverse lookup from a changed file. |
+| `symbol` | Exact target name. Combine it with `path` to disambiguate names across files. |
+| `expected_root` | Canonical absolute path of the server working directory. A mismatch fails the request. |
+
+All arguments are optional. Filters use exact, case-sensitive matches and combine with AND. An empty object requests every declaration. To find this document’s targets, call with `{"document":"docs/tools.md"}`. To find documents citing this test, use `{"path":"cmd/okf-mcp/external_references_test.go","symbol":"TestMCPExternalReferenceNavigation"}`.
+
+The structured result and its JSON text equivalent contain `references` and `input_sha256`. Each record has `document`, `relation`, `path` and the optional `symbol`. Results sort by those fields in that order. A successful lookup with no matches returns an empty array. The digest fingerprints the captured documentation and graph inputs. A failed capture returns a tool error.
+
+A caller can fetch declarations once, batch-resolve their paths and symbols in a code index for the same checkout, and run the corresponding tests. A declaration records the author’s intent. Resolving the symbol supplies evidence of its existence, and a passing test supplies evidence about the assertions it exercised. These records make no contribution to concept edges or profile cardinality.
 
 ## `graph_concept`
 

@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/nrkno/plattform-okf-mcp/internal/graph"
+	"github.com/nrkno/plattform-okf-mcp/internal/parser"
 )
 
 // Options supplies the output format and metadata about the captured corpus.
@@ -95,6 +96,8 @@ func Render(ctx context.Context, g *graph.Graph, opts Options) ([]byte, error) {
 // The JSON schema is deliberately independent of graph's internal maps and
 // reverse-edge representation. All collections are arrays, including when empty.
 type document struct {
+	ExternalRefs []parser.ExternalReference `json:"external_refs,omitempty"`
+
 	SchemaVersion  int           `json:"schema_version"`
 	Scope          string        `json:"scope"`
 	ProfileLoaded  bool          `json:"profile_loaded"`
@@ -153,6 +156,7 @@ func collect(ctx context.Context, g *graph.Graph, opts Options) (document, error
 	if g == nil {
 		return d, fmt.Errorf("cannot render a nil graph")
 	}
+	d.ExternalRefs = g.ExternalRefs
 	if d.Scope == "" {
 		d.Scope = "."
 	}

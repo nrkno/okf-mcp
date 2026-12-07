@@ -164,12 +164,23 @@ func selectView(ctx context.Context, g *graph.Graph, d document, opts Options) (
 	selected := d
 	selected.SchemaVersion, selected.View = 2, v
 	selected.Nodes, selected.Edges, selected.Dangling = []node{}, []edge{}, []dangling{}
+	selectedDocuments := make(map[string]bool, len(allowed))
 	for _, n := range d.Nodes {
 		if err := ctx.Err(); err != nil {
 			return d, err
 		}
 		if allowed[n.FilePath] {
 			selected.Nodes = append(selected.Nodes, n)
+			selectedDocuments[filepath.ToSlash(n.FilePath)] = true
+		}
+	}
+	selected.ExternalRefs = nil
+	for _, ref := range d.ExternalRefs {
+		if err := ctx.Err(); err != nil {
+			return d, err
+		}
+		if selectedDocuments[ref.Document] {
+			selected.ExternalRefs = append(selected.ExternalRefs, ref)
 		}
 	}
 	for _, e := range edges {

@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/nrkno/plattform-okf-mcp/internal/graph"
+	"github.com/nrkno/plattform-okf-mcp/internal/parser"
 	"github.com/nrkno/plattform-okf-mcp/internal/profile"
 	"github.com/nrkno/plattform-okf-mcp/internal/render"
 )
@@ -21,7 +22,8 @@ type exportedCounts struct {
 }
 
 type exportedView struct {
-	SchemaVersion int `json:"schema_version"`
+	ExternalRefs  []parser.ExternalReference `json:"external_refs"`
+	SchemaVersion int                        `json:"schema_version"`
 	Nodes         []struct {
 		FilePath string `json:"file_path"`
 	} `json:"nodes"`
@@ -357,5 +359,32 @@ func TestEmptyViewCollectionsAreArrays(t *testing.T) {
 				t.Fatalf("view.%s is not an empty array: %s", key, data)
 			}
 		}
+	}
+}
+
+func TestExportExternalReferencesFollowsDocumentSelection(t *testing.T) {
+	t.Parallel()
+	g := viewFixture(t)
+	_, before := exportView(t, g, render.Options{})
+	if bytes.Contains(before, []byte(`"external_refs"`)) {
+		t.Fatal("full export added an empty optional field")
+	}
+	g.ExternalRefs = []parser.ExternalReference{
+		{Document: "docs/a.md", Relation: "verified_by", Path: "tests/check.py", Symbol: "test_a"},
+		{Document: "docs/b.md", Relation: "implemented_by", Path: "src/main.go"},
+	}
+	full, _ := exportView(t, g, render.Options{})
+	if full.SchemaVersion != 1 || !slices.Equal(full.ExternalRefs, g.ExternalRefs) ||
+		len(full.Nodes) != 3 || len(full.Edges) != 4 || len(full.Dangling) != 1 {
+		t.Fatalf("full export: %+v", full)
+	}
+	focused, data := exportView(t, g, render.Options{Focus: "docs/a.md"})
+	if focused.SchemaVersion != 2 || !slices.Equal(focused.ExternalRefs, g.ExternalRefs[:1]) ||
+		bytes.Contains(data, []byte("src/main.go")) || len(focused.Nodes) != 1 || focused.Nodes[0].FilePath != "docs/a.md" {
+		t.Fatalf("focused export: %s", data)
+	}
+	_, empty := exportView(t, g, render.Options{Focus: "docs/isolated.md"})
+	if bytes.Contains(empty, []byte(`"external_refs"`)) {
+		t.Fatal("selection leaked another document's references")
 	}
 }

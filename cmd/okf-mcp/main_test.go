@@ -89,7 +89,7 @@ func setupFixtureDir(t *testing.T) string {
 // scan options (use scanner.ScanOptions{} for default behavior, or
 // scanner.ScanOptions{EnableHidden: true} for tests that exercise hidden
 // bundle directories), discovers any .okf-profile.yaml in dir, registers a
-// t.Cleanup to restore idx, then starts an mcptest.Server with all thirteen
+// t.Cleanup to restore idx, then starts an mcptest.Server with all fourteen
 // production tools. The caller must defer srv.Close().
 func newFixtureServer(t *testing.T, dir string, opts scanner.ScanOptions) *mcptest.Server {
 	t.Helper()
@@ -117,6 +117,7 @@ func newFixtureServer(t *testing.T, dir string, opts scanner.ScanOptions) *mcpte
 		server.ServerTool{Tool: graphIntegrityTool, Handler: graphIntegrityHandler},
 		server.ServerTool{Tool: graphCoverageTool, Handler: graphCoverageHandler},
 		server.ServerTool{Tool: graphContextTool, Handler: graphContextHandler},
+		server.ServerTool{Tool: externalReferencesTool, Handler: externalReferencesHandler},
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -629,7 +630,7 @@ func TestGetDoc_BundleField(t *testing.T) {
 // Tool count
 // ---------------------------------------------------------------------------
 
-// TestNewFixtureServerToolsCount verifies newFixtureServer registers all 13 tools.
+// TestNewFixtureServerToolsCount verifies newFixtureServer registers all 14 tools.
 func TestNewFixtureServerToolsCount(t *testing.T) {
 	dir := setupFixtureDir(t)
 	srv := newFixtureServer(t, dir, scanner.ScanOptions{})
@@ -645,7 +646,7 @@ func TestNewFixtureServerToolsCount(t *testing.T) {
 		"validate_doc": true, "get_index": true, "get_log": true,
 		"graph_concept": true, "graph_relationships": true, "graph_trace": true,
 		"graph_search": true, "graph_integrity": true, "graph_coverage": true,
-		"graph_context": true,
+		"graph_context": true, "external_references": true,
 	}
 	if len(tools.Tools) != len(wantNames) {
 		t.Fatalf("got %d tools, want %d", len(tools.Tools), len(wantNames))

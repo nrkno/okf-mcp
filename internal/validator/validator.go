@@ -91,13 +91,8 @@ func ValidateDocContent(absPath string, data []byte, knownTypes []string) ([]Fin
 	}
 
 	// Parse YAML to check E2 and warnings.
-	var fm struct {
-		Title       string   `yaml:"title"`
-		Description string   `yaml:"description"`
-		Type        string   `yaml:"type"`
-		Tags        []string `yaml:"tags"`
-	}
-	if err := parser.DecodeFrontmatter(fmInfo.YAMLBlock, &fm); err != nil {
+	fm, err := parser.ParseMetadata(fmInfo.YAMLBlock)
+	if err != nil {
 		return []Finding{{
 			Code:     "E2",
 			Severity: SeverityError,

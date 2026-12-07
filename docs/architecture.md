@@ -3,14 +3,14 @@ type: Architecture
 title: Architecture
 description: Internal structure of okf-mcp — packages, design invariants, the weighted scoring model used by get_doc, the multi-bundle support (--enable-hidden, bundle field, multi-log aggregation), and the graph projection and exports over OKF documents (--profile, relationship classification, link extraction, --render).
 tags: [architecture, scanner, parser, index, matcher, validator, logparser, graph, linkextract, profile, mcp, scoring, multi-bundle, hidden, projection, rendering]
-timestamp: 2026-12-04T12:53:44Z
+timestamp: 2026-12-07T11:39:21Z
 ---
 
 # Architecture
 
 ## What okf-mcp does
 
-`okf-mcp` is a stdio MCP server that makes OKF-conformant documentation queryable by agents. On every tool call it scans the process working directory recursively, builds an in-memory index from the YAML frontmatter of every conformant markdown file it finds, and serves thirteen tools — six core tools (`list_tags`, `list_docs`, `get_doc`, `validate_doc`, `get_index`, `get_log`) and seven graph tools (`graph_concept`, `graph_relationships`, `graph_trace`, `graph_search`, `graph_integrity`, `graph_coverage`, `graph_context`) — so agents can look up platform documentation and navigate relationships between documents without traversing the file tree themselves. It also provides complete `--validate` CLI checks, focused `--validate-docs`, `--validate-profile` and `--validate-graph` modes, profile selection and a pre-commit hook invoking complete validation. The separate `--render` mode exports the graph as Mermaid, text, Graphviz DOT, JSON or an offline HTML explorer, with selectable views and filters.
+`okf-mcp` is a stdio MCP server that makes OKF-conformant documentation queryable by agents. On every tool call it scans the process working directory recursively, builds an in-memory index from the YAML frontmatter of every conformant markdown file it finds, and serves fourteen tools — six core tools (`list_tags`, `list_docs`, `get_doc`, `validate_doc`, `get_index`, `get_log`), seven graph tools (`graph_concept`, `graph_relationships`, `graph_trace`, `graph_search`, `graph_integrity`, `graph_coverage`, `graph_context`), and `external_references` for declared code and test references — so agents can look up platform documentation and navigate relationships between documents without traversing the file tree themselves. It also provides complete `--validate` CLI checks, focused `--validate-docs`, `--validate-profile` and `--validate-graph` modes, profile selection and a pre-commit hook invoking complete validation. The separate `--render` mode exports the graph as Mermaid, text, Graphviz DOT, JSON or an offline HTML explorer, with selectable views and filters.
 
 ## Internal packages
 
@@ -253,6 +253,10 @@ Profile resolution order:
 3. Built-in default (empty) profile.
 
 An invalid explicit `--profile` path causes the server to exit with code 2. An invalid auto-discovered file logs a warning to stderr and falls back to the default profile so the server can still start. Profile loading is always logged to stderr for visibility.
+
+### External references
+
+The parser reads optional `external_refs` from document frontmatter. The graph collects these declarations separately from profile-classified Markdown edges. Its sorted records use repository-relative source and target paths. The `external_references` MCP tool uses the same strict, fresh capture as the renderer so malformed input produces an error before any references are returned. It can check the expected scan root before a caller joins results with a code index.
 
 ## `WithInstructions` auto-registration
 

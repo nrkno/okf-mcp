@@ -238,6 +238,19 @@
     if (n.description) target.append(el("p", n.description, "description"));
     const actions = el("div", null, "detail-actions"); actions.append(button("Focus here", () => focusOn(n.file_path), "primary")); target.append(actions);
     if (!projection.nodes.some(v => v.file_path === n.file_path)) target.append(el("p", "This concept is outside the current display filters but is present in the exported data.", "hint"));
+    const documentPath = n.file_path.split(payload.path_separator).join("/");
+    const refs = (data.external_refs || []).filter(ref => ref.document === documentPath);
+    if (refs.length) {
+      target.append(el("h3", "Declared external references (" + refs.length + ")"));
+      const targets = el("ul", null, "record-list");
+      for (const ref of refs) {
+        const item = el("li", null, "record");
+        item.append(el("span", ref.relation, "direction"), el("span", ref.path, "path"));
+        if (ref.symbol) item.append(el("code", ref.symbol));
+        targets.append(item);
+      }
+      target.append(targets);
+    }
     const records = data.edges.filter(e => e.source === n.file_path || e.target === n.file_path);
     target.append(el("h3", "Authored relationships (" + records.length + ")"), el("p", "All incident records in the exported data, including repeated links. Lines refer to the Markdown body.", "hint"));
     const list = el("ul", null, "record-list");

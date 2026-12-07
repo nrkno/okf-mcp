@@ -4,7 +4,7 @@ An MCP server that makes OKF-conformant documentation queryable by agents.
 
 ## Overview
 
-`okf-mcp` runs as a stdio MCP server alongside your existing MCP host. On every tool call it scans the working directory recursively, builds an in-memory index from the YAML frontmatter of every conformant markdown file it finds, and serves thirteen tools — six core tools (`list_tags`, `list_docs`, `get_doc`, `validate_doc`, `get_index`, `get_log`) and seven graph tools (`graph_concept`, `graph_relationships`, `graph_trace`, `graph_search`, `graph_integrity`, `graph_coverage`, `graph_context`) — so agents can look up docs and navigate relationships between them without traversing the file tree themselves.
+`okf-mcp` runs as a stdio MCP server alongside your existing MCP host. On every tool call it scans the working directory recursively, builds an in-memory index from the YAML frontmatter of every conformant markdown file it finds, and serves fourteen tools — six core tools (`list_tags`, `list_docs`, `get_doc`, `validate_doc`, `get_index`, `get_log`), seven graph tools (`graph_concept`, `graph_relationships`, `graph_trace`, `graph_search`, `graph_integrity`, `graph_coverage`, `graph_context`), and `external_references` for declared code and test references — so agents can look up docs and navigate relationships between them without traversing the file tree themselves.
 
 The index is rebuilt on each call, so newly added or updated documents are reflected. The optional `.okf-profile.yaml` is loaded at startup to classify relationships and check graph constraints. No database or file watcher is required. See [Configuring an OKF Profile](docs/okf-profile.md) for repository setup and OpenCode examples.
 
@@ -81,7 +81,7 @@ MCP hosts require an explicit allow-list of tool calls before an agent can invok
 
 The examples below use an earlier host configuration format. For OpenCode V2, including scan-root `cwd` and explicit profile loading, use [Configuring an OKF Profile](docs/okf-profile.md).
 
-In opencode, tool permissions follow the pattern `mcp__<server-key>__<tool-name>`, where the server key matches the key you used in the `mcp` block of `opencode.json`. Using the server key `okf-mcp` (as shown in the Usage section above), the thirteen permission strings are:
+In opencode, tool permissions follow the pattern `mcp__<server-key>__<tool-name>`, where the server key matches the key you used in the `mcp` block of `opencode.json`. Using the server key `okf-mcp` (as shown in the Usage section above), the fourteen permission strings are:
 
 ```
 mcp__okf-mcp__list_tags
@@ -97,6 +97,7 @@ mcp__okf-mcp__graph_search
 mcp__okf-mcp__graph_integrity
 mcp__okf-mcp__graph_coverage
 mcp__okf-mcp__graph_context
+mcp__okf-mcp__external_references
 ```
 
 A complete `opencode.json` snippet that wires the server registration and the permission allow-list together:
@@ -124,7 +125,8 @@ A complete `opencode.json` snippet that wires the server registration and the pe
       "mcp__okf-mcp__graph_search",
       "mcp__okf-mcp__graph_integrity",
       "mcp__okf-mcp__graph_coverage",
-      "mcp__okf-mcp__graph_context"
+      "mcp__okf-mcp__graph_context",
+      "mcp__okf-mcp__external_references"
     ]
   }
 }
@@ -473,6 +475,10 @@ When no `log.md` is found in any bundle, the response is `{"entries": [], "note"
 - `graph_context` — returns a bounded neighborhood around a concept for lightweight reasoning.
 
 See [`docs/tools.md`](docs/tools.md) for the full parameter and response reference.
+
+## Code and test references
+
+Declare a source file or test in a document’s optional `external_refs` frontmatter. Query `external_references` by document to find its targets or by target path and symbol to find the documents that depend on it. A code index can resolve the declarations against the current checkout. A test runner can supply execution evidence for the behavior described in the document. The [MCP tools reference](docs/tools.md#external_references) includes the schema and working queries.
 
 ## Profile
 
