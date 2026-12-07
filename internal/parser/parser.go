@@ -90,13 +90,17 @@ func ParseContent(path string, data []byte) (Doc, bool, error) {
 		return Doc{}, false, nil
 	}
 
-	doc, err := ParseMetadata(fmInfo.YAMLBlock)
-	if err != nil {
+	var fm frontmatter
+	if err := DecodeFrontmatter(fmInfo.YAMLBlock, &fm); err != nil {
 		return Doc{}, false, err
 	}
-
-	if doc.Type == "" {
+	// Other Markdown formats may use the same extension key for their own metadata.
+	if fm.Type == "" {
 		return Doc{}, false, nil
+	}
+	doc, err := fm.document()
+	if err != nil {
+		return Doc{}, false, err
 	}
 	doc.FilePath = path
 	doc.BodyOffset = fmInfo.BodyOffset
@@ -111,13 +115,17 @@ func ParseContent(path string, data []byte) (Doc, bool, error) {
 	return doc, true, nil
 }
 
-// ParseMetadata decodes the OKF fields shared by indexing and document validation.
-// Unknown top-level metadata remains available for repository-specific extensions.
+// ParseMetadata decodes all OKF fields for explicit document validation, including
+// declarations in files whose missing type prevents their admission to the index.
 func ParseMetadata(block string) (Doc, error) {
 	var fm frontmatter
 	if err := DecodeFrontmatter(block, &fm); err != nil {
 		return Doc{}, err
 	}
+	return fm.document()
+}
+
+func (fm *frontmatter) document() (Doc, error) {
 	refs, err := parseExternalReferences(&fm.ExternalRefs)
 	if err != nil {
 		return Doc{}, err

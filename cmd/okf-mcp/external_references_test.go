@@ -11,8 +11,11 @@ import (
 	"github.com/nrkno/plattform-okf-mcp/internal/scanner"
 )
 
+const foreignReferenceMetadata = "---\ntitle: Other format\nexternal_refs:\n  homepage: https://example.org\n---\n"
+
 func TestMCPExternalReferenceNavigation(t *testing.T) {
 	dir := t.TempDir()
+	graphCLIWrite(t, dir, "docs/foreign.md", foreignReferenceMetadata)
 	graphCLIWrite(t, dir, "docs/a.md", "---\ntype: guide\nexternal_refs:\n  - {relation: verified_by, path: tests/check.py, symbol: test_one}\n  - {relation: implemented_by, path: app.py}\n---\n")
 	graphCLIWrite(t, dir, "docs/b.md", "---\ntype: guide\nexternal_refs:\n  - {relation: verified_by, path: tests/check.py, symbol: test_two}\n---\n")
 	srv := newFixtureServer(t, dir, scanner.ScanOptions{})
@@ -44,6 +47,12 @@ func TestMCPExternalReferenceNavigation(t *testing.T) {
 		if got.References == nil || !slices.Equal(got.References, tc.want) || len(got.InputSHA256) != 64 {
 			t.Errorf("args %+v: got %+v, want %+v", tc.args, got, tc.want)
 		}
+	}
+
+	// Explicit validation still checks every selected file, including the other format.
+	validation := callTool(t, srv, "validate_doc", map[string]any{"type": "doc", "file_path": "docs/foreign.md"})
+	if !validation.IsError || !strings.Contains(getTextContent(t, validation), "external_refs") {
+		t.Fatalf("single-document validation accepted foreign metadata: %+v", validation)
 	}
 
 	// A declaration adds neither an external target nor an edge between OKF concepts.
@@ -89,5 +98,40 @@ func TestCLIInvalidExternalReferencesBlockValidation(t *testing.T) {
 		if !found {
 			t.Fatalf("%s missing declaration diagnostic: %+v", mode, report)
 		}
+	}
+}
+
+func TestCLIExternalReferencesCapturedPaths(t *testing.T) {
+	dir := t.TempDir()
+	const source = "docs/nested/source.md"
+	const foreign = "docs/foreign.md"
+	graphCLIWrite(t, dir, foreign, foreignReferenceMetadata)
+	graphCLIWrite(t, dir, source, "---\ntype: guide\nexternal_refs: [{relation: verified_by, path: tests/check.py, symbol: test_one}]\n---\n")
+	graphCLIWrite(t, dir, "docs/other.md", "---\ntype: note\nexternal_refs: [{relation: implemented_by, path: src/other.go}]\n---\n")
+	bin := buildBinary(t)
+	out, diag, exit := renderCLIRun(t, bin, dir, "--render", "--render-format=json", "--render-type=guide")
+	if exit != 0 {
+		t.Fatalf("filtered capture failed: %s", diag)
+	}
+	got := readRenderView(t, out)
+	if got.View.Original.Concepts != 2 || len(got.Nodes) != 1 || got.Nodes[0].FilePath != filepath.FromSlash(source) ||
+		!slices.Equal(got.UnindexedFiles, []string{filepath.FromSlash(foreign)}) {
+		t.Fatalf("wrong captured identities: %s", out)
+	}
+	var records struct {
+		References []parser.ExternalReference `json:"external_refs"`
+	}
+	if err := json.Unmarshal([]byte(out), &records); err != nil {
+		t.Fatal(err)
+	}
+	want := parser.ExternalReference{Document: source, Relation: "verified_by", Path: "tests/check.py", Symbol: "test_one"}
+	if !slices.Equal(records.References, []parser.ExternalReference{want}) {
+		t.Fatalf("filtered references: got %+v, want %+v", records.References, want)
+	}
+
+	graphCLIWrite(t, dir, foreign, strings.Replace(foreignReferenceMetadata, "title:", "type: guide\ntitle:", 1))
+	out, diag, exit = renderCLIRun(t, bin, dir, "--render", "--render-format=json", "--render-type=guide")
+	if exit == 0 || out != "" || !strings.Contains(diag, "external_refs") || !strings.Contains(diag, "foreign.md") {
+		t.Fatalf("admitted malformed declaration: exit=%d stdout=%s stderr=%s", exit, out, diag)
 	}
 }

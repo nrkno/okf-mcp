@@ -49,6 +49,9 @@ jobs:
       - name: Preserve captured identities during focus selection
         run: go test -race -v ./internal/render -run '^TestFocus'
 
+      - name: Check captured external references across MCP and filtered exports
+        run: go test -race -v -count=1 ./cmd/okf-mcp -run '^(TestMCPExternalReferenceNavigation|TestCLIExternalReferencesCapturedPaths)$'
+
       - name: Reject case aliases of ignored corpus paths
         env:
           OKF_TEST_REQUIRE_CASE_INSENSITIVE: '1'
