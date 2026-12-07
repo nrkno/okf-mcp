@@ -3,7 +3,7 @@ type: Playbook
 title: Portable OKF Authoring Skill
 description: Install and maintain the portable okf-authoring skill for selective agent consumption, profile design and evolution, document representation, safe parallel updates, tracing documents to code and tests, and distinct structural checks.
 tags: [okf, skill, authoring, consumption, parallel-work, assessment, references]
-timestamp: 2026-12-07T14:47:05Z
+timestamp: 2026-12-07T20:24:12Z
 ---
 
 # Portable OKF authoring skill
@@ -16,7 +16,7 @@ When authoring a structured corpus, establish a version-controlled `.okf-profile
 
 Agents should first verify the scan root, search selectively by topic/type/tags, inspect a bounded graph neighborhood, and read the authoritative source documents. Then they compare intended behavior with current code/tests, and pass relevant source paths, shared contracts, open questions and verification expectations to independent implementers. Neither a graph edge nor a successful format validator proves the implementation satisfies the user.
 
-For a change that affects code or tests, the skill shows how to author `external_refs`, look up a document’s targets and find citing documents by the previous identity of a renamed symbol. A host with code mode and a code index can resolve a batch in one invocation. The same method works with ordinary tool calls or direct file inspection. Record test execution separately from declared or resolved targets. See the [external reference schema](/docs/okf-standard.md#external-references) and the [worked profile and frontmatter example](/docs/okf-profile.md#combine-document-relationships-with-code-and-test-references).
+For a change that affects code or tests, the skill shows how to author `external_refs`, look up a document’s targets and find citing documents by the previous identity of a renamed symbol. A host with code mode and a code index can resolve a batch in one invocation. Include documents citing the whole changed file as well as the exact symbol. Keep partial or unavailable caller results visible. The skill covers ordinary tool calls and direct file inspection when Code Mode is unavailable. For Python, it distinguishes a local test result from an approved case run against committed source. See the [external reference schema](/docs/okf-standard.md#external-references) and the [worked profile and frontmatter example](/docs/okf-profile.md#combine-document-relationships-with-code-and-test-references).
 
 During parallel work, content authors own their document edits. Agree on relationship names before dependent changes; assign a coordinating/integrating owner for shared `index.md`, `log.md` and `.okf-profile.yaml` edits. Reconcile links, inventories and log entries against the integrated tree before reporting document/graph conformance. This does not impose any task graph, role, approval ceremony or new documentation class.
 

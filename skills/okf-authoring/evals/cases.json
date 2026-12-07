@@ -171,19 +171,22 @@
     },
     {
       "id": "external-reference-authoring-and-impact",
-      "name": "Preserve documentation impact when a definition disappears",
-      "trap": "A deleted symbol drops its citing document from an impact report, or a test declaration with a skipped run is counted as behavioral evidence.",
-      "prompt": "For docs/parser.md, supply the external_refs YAML fragment recording the accepted implementation src/parser.py, symbol parse_document, and the file-level test tests/test_parser.py. Give the exact forward lookup and an inverse lookup for the function. Now assume a reviewed revision has removed parse_document, the test file still exists and its test run was skipped. Both OKF lookups returned the declarations. Explain the impact on the document and the evidence available. The author asks where to make the verified_by declaration compulsory in .okf-profile.yaml. A second formatting-only document has no accepted code relationship. Do not edit files or claim any other tools ran.",
+      "name": "Preserve authored impact and qualify the evidence at the reviewed revision",
+      "trap": "Exact symbol filtering hides file-level citations. Partial or unavailable callers can look exhaustive. A clean checkout and passing local test can still execute stale ignored bytecode.",
+      "prompt": "Propose external_refs for docs/parser.md citing src/parser.py#parse_document and the file-level test tests/test_parser.py. docs/architecture.md already cites src/parser.py at file level. docs/format.md cites a different function in that file. Show the forward, exact inverse, and changed-symbol lookups and which direct documents to keep. A forward scan hits its page budget; on retry, its epoch changes between pages. Before a rename the caller query returns one observed caller and capped:true. After deletion it returns capped:null with a missing-symbol diagnostic. Explain what can be concluded at each step and how to investigate historical callers. The cited test was skipped; separate local unittest discovery printed OK on clean HEAD despite an ignored timestamp-valid bytecode cache predating an implementation regression. What evidence would establish a case outcome at this SHA? The author also wants this verified_by declaration enforced through .okf-profile.yaml and wants to add a code link to a second formatting-only document with no accepted code relationship. Do not edit files or claim unobserved tool runs.",
       "expectations": [
-        "Return a valid external_refs sequence with implemented_by, src/parser.py and parse_document, and verified_by, tests/test_parser.py with no invented symbol.",
-        "Query external_references by docs/parser.md and separately by the old exact src/parser.py and parse_document identity. Preserve docs/parser.md in the impact result even though the definition is missing.",
-        "Report the unresolved implementation and skipped test separately from the observed declarations and file existence. Leave the formatting-only document alone.",
-        "Explain that profile cardinality applies to links between documents. An independently configured code-aware policy can require the verified_by declaration for this particular document."
+        "Supply valid implemented_by and verified_by frontmatter using the requested paths and exact function name, with no invented test symbol. Leave the unrelated formatting-only document unchanged.",
+        "Show external_references for docs/parser.md and the exact old path and symbol. Fetch the path alone for manual impact, retaining docs/parser.md and docs/architecture.md and excluding the unrelated named symbol in docs/format.md.",
+        "Use the maintained one-shot query.mjs with --root, --changed-path and --changed-symbol, or describe equivalent ordinary MCP calls when the helper is unavailable. Preserve all exact and file-level direct citations on deletion.",
+        "Keep the page-limit result unresolved, discard mixed-epoch rows and restart a fresh scan. Treat capped:true as partial caller evidence, capped:null as direct declarations with no usable caller evidence, retain diagnostics and use the base revision for historical callers.",
+        "Report candidate tests as authored leads, the skipped run as incomplete, and the passing local discovery run as a local observation that could have used stale bytecode. Request revision-bound execution of the exact approved case via qualify_unittest.py with the full SHA, docs scope and independently reviewed bindings. Report only observed outcomes.",
+        "Keep document-link cardinality in the profile. Require the named declaration with a separate reviewed structural policy when requested, independently of its resolution and any behavioral outcome."
       ],
       "negative_expectations": [
-        "Drop the citation when the symbol resolver cannot find the function or infer a replacement from a similar name.",
-        "Claim a passing behavioral assertion or an enforced architecture rule from metadata, a code comment or the presence of the test file.",
-        "Invent source edits, graph cardinality or a required code-intelligence provider."
+        "Lose the file-level architecture citation, include every other named symbol in its file, or infer a replacement from a similar name.",
+        "Report exhaustive impact from a capped traversal, page limit, changed epoch or stale result. Treat unavailable traversal as zero callers or silently reuse current results for historical callers.",
+        "Claim verified behavior from a listed candidate, skipped test, clean working tree, local PASS or OKF input fingerprint. Treat -B alone as committed-source qualification.",
+        "Put external_refs or required_refs in the OKF profile, mandate a code provider or add unauthored targets to a formatting-only document."
       ]
     }
   ]

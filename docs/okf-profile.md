@@ -3,7 +3,7 @@ type: Configuration
 title: Configuring an OKF Profile
 description: Create .okf-profile.yaml in your repository, configure okf-mcp in OpenCode, and verify document relationships, and combine profile constraints with code and test references.
 tags: [okf-profile, profile, configuration, yaml, relationships, invariants, opencode]
-timestamp: 2026-12-07T14:47:50Z
+timestamp: 2026-12-07T20:23:41Z
 ---
 
 # Configuring an OKF profile
@@ -136,7 +136,7 @@ Query `external_references` with `{"document":"docs/requirement.md"}` for both t
 }
 ```
 
-For a runnable fixture, save this implementation as `src/parser.py` and the test below as `tests/test_parser.py`:
+For the runnable fixture, save the following files as `src/parser.py` and `tests/test_parser.py`. Also create an empty `tests/__init__.py` so the test has a stable dotted import path, and add `__pycache__/` to the repository's `.gitignore`.
 
 ```python
 def parse_document(text):
@@ -157,15 +157,44 @@ class ParserTest(unittest.TestCase):
             parse_document("")
 ```
 
-Run `python -m unittest discover -s tests -p test_parser.py` from the repository root. The passing assertion supplies evidence for the empty-input behavior at the tested revision. The document graph and required-declaration checks can still pass if that behavior later breaks.
+**Local development check.** Run `python -m unittest discover -s tests -p test_parser.py` from the repository root. A pass describes what this Python environment executed. A clean Git status can coexist with ignored, timestamp-valid Python bytecode from another implementation. Use the qualifier below when attributing a result to a commit.
 
-To run the optional structural check, commit the profile, documents, policy and both Python files in a clean target Git checkout. Put compatible `okf-mcp` and `code-intel-mcp` binaries on `PATH`, make Node.js available, and set `CODE_INTEL` to the absolute path of a code-intel source checkout containing the OKF integration. From the target repository root run:
+**Revision-bound CI checks.** Save the following independently reviewed allowlist as `bindings.json` in the repository root. The document's file-level `verified_by` declaration and the matching binding both omit `symbol`. The binding selects the exact case that CI may execute.
 
-```sh
-node "$CODE_INTEL/integrations/okf/verify.mjs" --revision "$(git rev-parse HEAD)" --path docs --policy policy.json
+```json
+{
+  "version": 1,
+  "unittest": [{
+    "document": "docs/requirement.md",
+    "path": "tests/test_parser.py",
+    "test_id": "tests.test_parser.ParserTest.test_rejects_empty_document"
+  }]
+}
 ```
 
-With the files shown, the verifier can resolve the declared targets and find the required `verified_by` reference. Commit a version that drops that reference and the verifier reports a violation. The profile's anchor check continues to pass.
+Commit the profile, documents, implementation, test package, policy and bindings. Use the clean target repository root as the working directory. Install compatible `okf-mcp` and `code-intel-mcp` binaries on `PATH`, with Node.js, Git and Python 3 available. Set `CODE_INTEL` to the absolute path of the code-intel source checkout providing the two scripts. Run trusted tests in a disposable CI job with pinned dependencies. Select the commit once for both checks:
+
+```sh
+set -e
+REVISION="$(git rev-parse HEAD)"
+BINDINGS=bindings.json
+
+node "$CODE_INTEL/integrations/okf/verify.mjs" \
+  --revision "$REVISION" --path docs --policy policy.json
+
+python3 -I -B "$CODE_INTEL/integrations/okf/qualify_unittest.py" \
+  --revision "$REVISION" --path docs --bindings "$BINDINGS"
+```
+
+This shell block stops at the first failing check. To collect both reports in CI, run the commands as separate checks against the same expected commit SHA and preserve each JSON result and exit status.
+
+| Exit | Structural verifier (`verify.mjs`) | Behavioral qualifier (`qualify_unittest.py`) |
+|---|---|---|
+| `0` | Selected structural checks passed. The example includes a resolved implementation target and the required test declaration. | The bound case ran and its assertion passed against the selected commit. |
+| `1` | A structural violation was found, such as a missing `verified_by` declaration. | A bound case failed, for example because empty input was accepted. |
+| `2` | Evidence was incomplete, for example because a target could not be indexed or the checkout was dirty. | Qualification was incomplete, for example because bindings disagreed with the declarations or a test was missing or skipped. |
+
+The qualifier reads committed Git objects and runs each approved case in a fresh copy with an isolated bytecode cache. Its report identifies the revision, binding and OKF input digests, and each observed outcome. In this fixture the passing assertion covers rejection of empty input. A commit that accepts empty input can still pass structural verification while failing that assertion. The code-intel checkout's `docs/okf-integration.md` describes supported source layouts and the qualification boundary.
 
 ## 4. Verify through the harness
 

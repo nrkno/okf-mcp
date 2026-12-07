@@ -93,4 +93,62 @@ Query `external_references` with `{"document":"docs/requirement.md"}` for both t
 }
 ```
 
-Resolve `src/parser.py` and `parse_document` in the same revision using an available code index or the source file. Run the project's approved test for the empty-input requirement separately and record its result. For a standard-library unittest in the cited file, run `python -m unittest discover -s tests -p test_parser.py` from the repository root. If the test is absent, skipped or fails, preserve that result alongside the declared reference.
+For the runnable fixture, save the following files as `src/parser.py` and `tests/test_parser.py`. Also create an empty `tests/__init__.py` so the test has a stable dotted import path, and add `__pycache__/` to the repository's `.gitignore`.
+
+```python
+def parse_document(text):
+    if not text.strip():
+        raise ValueError("empty document")
+    return text
+```
+
+```python
+import unittest
+
+from src.parser import parse_document
+
+
+class ParserTest(unittest.TestCase):
+    def test_rejects_empty_document(self):
+        with self.assertRaises(ValueError):
+            parse_document("")
+```
+
+**Local development check.** Run `python -m unittest discover -s tests -p test_parser.py` from the repository root. A pass describes what this Python environment executed. A clean Git status can coexist with ignored, timestamp-valid Python bytecode from another implementation. Use the qualifier below when attributing a result to a commit.
+
+**Revision-bound CI checks.** Save the following independently reviewed allowlist as `bindings.json` in the repository root. The document's file-level `verified_by` declaration and the matching binding both omit `symbol`. The binding selects the exact case that CI may execute.
+
+```json
+{
+  "version": 1,
+  "unittest": [{
+    "document": "docs/requirement.md",
+    "path": "tests/test_parser.py",
+    "test_id": "tests.test_parser.ParserTest.test_rejects_empty_document"
+  }]
+}
+```
+
+Commit the profile, documents, implementation, test package, policy and bindings. Use the clean target repository root as the working directory. Install compatible `okf-mcp` and `code-intel-mcp` binaries on `PATH`, with Node.js, Git and Python 3 available. Set `CODE_INTEL` to the absolute path of the code-intel source checkout providing the two scripts. Run trusted tests in a disposable CI job with pinned dependencies. Select the commit once for both checks:
+
+```sh
+set -e
+REVISION="$(git rev-parse HEAD)"
+BINDINGS=bindings.json
+
+node "$CODE_INTEL/integrations/okf/verify.mjs" \
+  --revision "$REVISION" --path docs --policy policy.json
+
+python3 -I -B "$CODE_INTEL/integrations/okf/qualify_unittest.py" \
+  --revision "$REVISION" --path docs --bindings "$BINDINGS"
+```
+
+This shell block stops at the first failing check. To collect both reports in CI, run the commands as separate checks against the same expected commit SHA and preserve each JSON result and exit status.
+
+| Exit | Structural verifier (`verify.mjs`) | Behavioral qualifier (`qualify_unittest.py`) |
+|---|---|---|
+| `0` | Selected structural checks passed. The example includes a resolved implementation target and the required test declaration. | The bound case ran and its assertion passed against the selected commit. |
+| `1` | A structural violation was found, such as a missing `verified_by` declaration. | A bound case failed, for example because empty input was accepted. |
+| `2` | Evidence was incomplete, for example because a target could not be indexed or the checkout was dirty. | Qualification was incomplete, for example because bindings disagreed with the declarations or a test was missing or skipped. |
+
+The qualifier reads committed Git objects and runs each approved case in a fresh copy with an isolated bytecode cache. Its report identifies the revision, binding and OKF input digests, and each observed outcome. In this fixture the passing assertion covers rejection of empty input. A commit that accepts empty input can still pass structural verification while failing that assertion. The code-intel checkout's `docs/okf-integration.md` describes supported source layouts and the qualification boundary.
