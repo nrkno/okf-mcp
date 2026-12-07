@@ -1,9 +1,9 @@
 ---
 type: Configuration
 title: Configuring an OKF Profile
-description: Create .okf-profile.yaml in your repository, configure okf-mcp in OpenCode, and verify typed Markdown relationships and graph constraints with complete examples.
+description: Create .okf-profile.yaml in your repository, configure okf-mcp in OpenCode, and verify document relationships, and combine profile constraints with code and test references.
 tags: [okf-profile, profile, configuration, yaml, relationships, invariants, opencode]
-timestamp: 2026-12-04T00:00:00+01:00
+timestamp: 2026-12-07T14:47:50Z
 ---
 
 # Configuring an OKF profile
@@ -37,7 +37,11 @@ Explicit `--profile` is useful during setup: an unreadable/invalid profile fails
 
 Check stderr for `loaded profile`, `loaded discovered profile`, or `using default profile`. One startup-selected profile applies to the entire corpus, including nested bundles. Restart/reconnect after editing it; document graph rebuilds do not reload the profile. Add `--enable-hidden` for documents under directories such as `.opencode/`; it controls traversal, not profile activation. VCS internals remain skipped.
 
-## 2. Create `.okf-profile.yaml`
+## Combine document relationships with code and test references
+
+The example repository has a requirement that its parser reject empty documents. It also requires each requirement to cite an anchor. The profile enforces the anchor link. The requirement names its implementation and test in its own frontmatter. If you only need the code and test links, use the document declarations without creating or changing a profile.
+
+### 2. Create `.okf-profile.yaml`
 
 Save this complete profile at your repository's scan root:
 
@@ -68,7 +72,7 @@ Use exact, case-sensitive frontmatter types in allow-lists and selectors. Headin
 
 For a minimum of one with no maximum, use integer values `min: 1`, `max: -1`. An omitted maximum defaults to zero. Strict CLI and MCP validation rejects `max: null`; the tolerant navigation loader treats it as zero. Include the invariant's `relationship`; descriptions do not override fields. Use `source_type: "*"` explicitly for all types; omission does not mean all. An incoming invariant uses the original forward relationship name, not the inverse shown in incoming query results. See the format reference for validation errors and additional constraints.
 
-## 3. Create linked documents
+### 3. Create linked documents
 
 Create `docs/anchor.md`:
 
@@ -89,11 +93,19 @@ Create `docs/requirement.md` alongside it:
 ---
 type: requirement
 title: Example Requirement
-description: A requirement derived from the example anchor.
+description: The parser must reject empty documents.
 tags: [example, requirement]
+external_refs:
+  - relation: implemented_by
+    path: src/parser.py
+    symbol: parse_document
+  - relation: verified_by
+    path: tests/test_parser.py
 ---
 
 # Example Requirement
+
+The parser must reject an empty document.
 
 ## Derived from
 
@@ -109,6 +121,51 @@ Use the warning's source, target, heading and body line to check whether a seman
 `anchor.md` resolves relative to the source document; `/docs/anchor.md` resolves from the scan root. `anchor.md#section` resolves to the same file: query/fragment suffixes are stripped and URL-encoded path characters are decoded, without checking whether that section exists. Escaping paths, external URLs and fragment-only links are skipped, as are links inside code blocks/spans.
 
 Under a declared relationship heading, targets must resolve to indexed concepts or are reported as dangling; existing resource files cannot satisfy an invariant. Under other headings, links to indexed concepts are `untyped`, while links to other existing local files, reserved documents or directories are ordinary navigation without graph edges. Missing local targets remain dangling. Counts are extracted concept links, not unique targets. See [Local link policy](/docs/ci-validation.md#scope-and-required-checks) for selection and resource-checking limits.
+
+### Check declarations and behavior
+
+From the repository root, run `okf-mcp --validate --path docs --require-profile`. The `requirement-has-source` invariant counts the link under `## Derived from`. Removing that link fails the invariant even while both external declarations remain. Removing `verified_by` leaves the invariant satisfied. Strict document validation catches malformed declarations that are present. Strict profile validation rejects unknown root keys such as `external_refs` and `required_refs`.
+
+Query `external_references` with `{"document":"docs/requirement.md"}` for both targets, or `{"path":"src/parser.py","symbol":"parse_document"}` to find the citing requirement. A resolver can then check the paths and the indexed function name. To **require** a declaration in CI, save this separate verifier policy as `policy.json` at the repository root:
+
+```json
+{
+  "version": 1,
+  "required_refs": [{"document": "docs/requirement.md", "relation": "verified_by"}],
+  "forbidden_imports": []
+}
+```
+
+For a runnable fixture, save this implementation as `src/parser.py` and the test below as `tests/test_parser.py`:
+
+```python
+def parse_document(text):
+    if not text.strip():
+        raise ValueError("empty document")
+    return text
+```
+
+```python
+import unittest
+
+from src.parser import parse_document
+
+
+class ParserTest(unittest.TestCase):
+    def test_rejects_empty_document(self):
+        with self.assertRaises(ValueError):
+            parse_document("")
+```
+
+Run `python -m unittest discover -s tests -p test_parser.py` from the repository root. The passing assertion supplies evidence for the empty-input behavior at the tested revision. The document graph and required-declaration checks can still pass if that behavior later breaks.
+
+To run the optional structural check, commit the profile, documents, policy and both Python files in a clean target Git checkout. Put compatible `okf-mcp` and `code-intel-mcp` binaries on `PATH`, make Node.js available, and set `CODE_INTEL` to the absolute path of a code-intel source checkout containing the OKF integration. From the target repository root run:
+
+```sh
+node "$CODE_INTEL/integrations/okf/verify.mjs" --revision "$(git rev-parse HEAD)" --path docs --policy policy.json
+```
+
+With the files shown, the verifier can resolve the declared targets and find the required `verified_by` reference. Commit a version that drops that reference and the verifier reports a violation. The profile's anchor check continues to pass.
 
 ## 4. Verify through the harness
 

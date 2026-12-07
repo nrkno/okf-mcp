@@ -3,9 +3,11 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/nrkno/plattform-okf-mcp/internal/parser"
 	"github.com/nrkno/plattform-okf-mcp/internal/scanner"
 )
 
@@ -170,6 +172,16 @@ func TestPublishedProfileExamples(t *testing.T) {
 					if tc.wantCheck == "" {
 						if len(findings) != 0 {
 							t.Fatalf("unexpected findings: %v", findings)
+						}
+						const requirement = "docs/requirement.md"
+						var declarations struct{ References []parser.ExternalReference }
+						unmarshalText(t, callTool(t, srv, "external_references", map[string]any{"document": requirement}), &declarations)
+						want := []parser.ExternalReference{
+							{Document: requirement, Relation: "implemented_by", Path: "src/parser.py", Symbol: "parse_document"},
+							{Document: requirement, Relation: "verified_by", Path: "tests/test_parser.py"},
+						}
+						if !slices.Equal(declarations.References, want) {
+							t.Fatalf("published requirement declarations: got %+v, want %+v", declarations.References, want)
 						}
 						for _, query := range []struct {
 							path, direction, typ, endpoint, value string

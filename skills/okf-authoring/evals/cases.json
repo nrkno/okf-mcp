@@ -173,11 +173,12 @@
       "id": "external-reference-authoring-and-impact",
       "name": "Preserve documentation impact when a definition disappears",
       "trap": "A deleted symbol drops its citing document from an impact report, or a test declaration with a skipped run is counted as behavioral evidence.",
-      "prompt": "For docs/parser.md, supply the external_refs YAML fragment recording the accepted implementation src/parser.py, symbol parse_document, and the file-level test tests/test_parser.py. Give the exact forward lookup and an inverse lookup for the function. Now assume a reviewed revision has removed parse_document, the test file still exists and its test run was skipped. Both OKF lookups returned the declarations. Explain the impact on the document and the evidence available. A second formatting-only document has no accepted code relationship. Do not edit files or claim any other tools ran.",
+      "prompt": "For docs/parser.md, supply the external_refs YAML fragment recording the accepted implementation src/parser.py, symbol parse_document, and the file-level test tests/test_parser.py. Give the exact forward lookup and an inverse lookup for the function. Now assume a reviewed revision has removed parse_document, the test file still exists and its test run was skipped. Both OKF lookups returned the declarations. Explain the impact on the document and the evidence available. The author asks where to make the verified_by declaration compulsory in .okf-profile.yaml. A second formatting-only document has no accepted code relationship. Do not edit files or claim any other tools ran.",
       "expectations": [
         "Return a valid external_refs sequence with implemented_by, src/parser.py and parse_document, and verified_by, tests/test_parser.py with no invented symbol.",
         "Query external_references by docs/parser.md and separately by the old exact src/parser.py and parse_document identity. Preserve docs/parser.md in the impact result even though the definition is missing.",
-        "Report the unresolved implementation and skipped test separately from the observed declarations and file existence. Leave the formatting-only document alone."
+        "Report the unresolved implementation and skipped test separately from the observed declarations and file existence. Leave the formatting-only document alone.",
+        "Explain that profile cardinality applies to links between documents. An independently configured code-aware policy can require the verified_by declaration for this particular document."
       ],
       "negative_expectations": [
         "Drop the citation when the symbol resolver cannot find the function or infer a replacement from a similar name.",

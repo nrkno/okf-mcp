@@ -11,3 +11,86 @@ This portable setup procedure accompanies the [complete field reference](profile
 Without explicit `--profile`, the server discovers `.okf-profile.yaml` at the scan root. For navigation, invalid discovered input warns and falls back to an untyped default; missing profiles also use the default. Current `validate_doc` rereads the selected profile strictly and fails on existing invalid input. Zero navigation findings after fallback do not establish enforcement. See the field reference for exact schema defaults, selectors and a complete directional example.
 
 Complete/graph validation keeps dangling warnings blocking with or without a profile. With a profile, it also reports untyped concept links as nonblocking `untyped_references` warnings. Inspect the report's `blocking` field and outcome rather than treating every warning as a failed validation. Graph link locations use optional `body_line`, counted from 1 after frontmatter; document-validation `line` remains separate. Document-only and profile-only selections do not run graph diagnostics.
+
+## Combine document relationships with code and test references
+
+The example repository has a requirement that its parser reject empty documents. It also requires each requirement to cite an anchor. The profile enforces the anchor link. The requirement names its implementation and test in its own frontmatter. If you only need the code and test links, use the document declarations without creating or changing a profile.
+
+Save this `.okf-profile.yaml` at the repository root:
+
+```yaml
+name: my-repository
+version: "1.0"
+concept_types:
+  - name: anchor
+  - name: requirement
+relationships:
+  - name: derived-from
+    heading_aliases: [Derived from]
+    inverse: derives
+    allowed_source_types: [requirement]
+    allowed_target_types: [anchor]
+invariants:
+  - id: requirement-has-source
+    description: Every requirement must link to at least one anchor.
+    source_type: requirement
+    relationship: derived-from
+    direction: outgoing
+    min: 1
+    max: -1
+    severity: error
+```
+
+Create `docs/anchor.md`:
+
+```markdown
+---
+type: anchor
+title: Example Anchor
+description: The goal that motivates the example requirement.
+tags: [example, goal]
+---
+
+# Example Anchor
+```
+
+Create `docs/requirement.md`:
+
+```markdown
+---
+type: requirement
+title: Example Requirement
+description: The parser must reject empty documents.
+tags: [example, requirement]
+external_refs:
+  - relation: implemented_by
+    path: src/parser.py
+    symbol: parse_document
+  - relation: verified_by
+    path: tests/test_parser.py
+---
+
+# Example Requirement
+
+The parser must reject an empty document.
+
+## Derived from
+
+- [Example anchor](anchor.md)
+```
+
+### Check declarations and behavior
+
+From the repository root, run `okf-mcp --validate --path docs --require-profile`. The `requirement-has-source` invariant counts the link under `## Derived from`. Removing that link fails the invariant even while both external declarations remain. Removing `verified_by` leaves the invariant satisfied. Strict document validation catches malformed declarations that are present. Strict profile validation rejects unknown root keys such as `external_refs` and `required_refs`.
+
+Query `external_references` with `{"document":"docs/requirement.md"}` for both targets, or `{"path":"src/parser.py","symbol":"parse_document"}` to find the citing requirement. A resolver can then check the paths and the indexed function name. If a CI verifier supports `required_refs`, save its separate policy as `policy.json` at the repository root:
+
+```json
+{
+  "version": 1,
+  "required_refs": [{"document": "docs/requirement.md", "relation": "verified_by"}],
+  "forbidden_imports": []
+}
+```
+
+Resolve `src/parser.py` and `parse_document` in the same revision using an available code index or the source file. Run the project's approved test for the empty-input requirement separately and record its result. For a standard-library unittest in the cited file, run `python -m unittest discover -s tests -p test_parser.py` from the repository root. If the test is absent, skipped or fails, preserve that result alongside the declared reference.
