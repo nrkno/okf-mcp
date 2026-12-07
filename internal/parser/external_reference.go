@@ -1,11 +1,9 @@
 package parser
 
 import (
-	"cmp"
 	"fmt"
 	"io/fs"
 	"regexp"
-	"slices"
 	"strings"
 	"unicode"
 
@@ -43,9 +41,6 @@ func parseExternalReferences(field *yaml.Node) ([]ExternalReference, error) {
 		seen[ref] = true
 		refs = append(refs, ref)
 	}
-	slices.SortFunc(refs, func(a, b ExternalReference) int {
-		return cmp.Or(strings.Compare(a.Relation, b.Relation), strings.Compare(a.Path, b.Path), strings.Compare(a.Symbol, b.Symbol))
-	})
 	return refs, nil
 }
 

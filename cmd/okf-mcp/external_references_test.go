@@ -47,7 +47,7 @@ func TestMCPExternalReferenceNavigation(t *testing.T) {
 	}
 
 	// A declaration adds neither an external target nor an edge between OKF concepts.
-	edges := callTool(t, srv, "graph_relationships", map[string]any{"file_path": "docs/a.md"})
+	edges := callTool(t, srv, "graph_relationships", map[string]any{"file_path": filepath.Join("docs", "a.md")})
 	var rels struct {
 		Outgoing []any `json:"outgoing"`
 		Incoming []any `json:"incoming"`

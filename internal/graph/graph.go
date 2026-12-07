@@ -5,10 +5,12 @@
 package graph
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -253,6 +255,11 @@ func buildGraph(ctx context.Context, docs []parser.Doc, dir string, prof *profil
 			Bundle:      doc.Bundle,
 		}
 	}
+	// Sort the exported slash-separated identities, independent of host path ordering.
+	slices.SortFunc(g.ExternalRefs, func(a, b parser.ExternalReference) int {
+		return cmp.Or(strings.Compare(a.Document, b.Document), strings.Compare(a.Relation, b.Relation),
+			strings.Compare(a.Path, b.Path), strings.Compare(a.Symbol, b.Symbol))
+	})
 
 	for i := range sorted {
 		if err := ctx.Err(); err != nil {
