@@ -3,7 +3,7 @@ type: Configuration
 title: Configuration
 description: How to register okf-mcp in MCP hosts and configure repository profiles, CLI flags, working directories, graph validation and graph rendering.
 tags: [configuration, mcp, opencode, claude, permissions, client-setup, multi-bundle, hidden, okf-profile]
-timestamp: 2026-12-04T13:27:39Z
+timestamp: 2026-12-07T11:39:21Z
 ---
 
 # Configuration
@@ -242,7 +242,8 @@ Add a server entry to `opencode.json` and include all tool names in the `permiss
       "mcp__okf-mcp__graph_search",
       "mcp__okf-mcp__graph_integrity",
       "mcp__okf-mcp__graph_coverage",
-      "mcp__okf-mcp__graph_context"
+      "mcp__okf-mcp__graph_context",
+      "mcp__okf-mcp__external_references"
     ]
   }
 }
@@ -286,6 +287,7 @@ The injected instructions frame okf-mcp as the primary way to find documentation
 11. **`graph_integrity`** — audit graph structure for dangling links, orphans, profile violations, and superseded dependencies.
 12. **`graph_coverage`** — test whether concepts of one type have a relationship path to another type.
 13. **`graph_context`** — return a bounded neighborhood for reasoning context when loading the entire graph would be excessive.
+14. **`external_references`** — look up code and test declarations by source document or by target path and symbol.
 
 The instructions also mention that the server is launched with `--enable-hidden` to include dot-directory bundles like `.opencode/`; VCS internals (`.git`, `.hg`, `.svn`) are always skipped.
 

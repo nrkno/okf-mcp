@@ -3,10 +3,14 @@ type: Log
 title: Documentation Change Log
 description: Chronological record of changes to the docs/ bundle for plattform-okf-mcp.
 tags: [changelog, log, okf, multi-bundle]
-timestamp: 2026-12-04T13:27:39Z
+timestamp: 2026-12-07T11:39:21Z
 ---
 
 # Directory Update Log
+
+## 2026-12-07
+
+**Update**: [MCP Tools Reference](/docs/tools.md), [Architecture](/docs/architecture.md), [Configuration](/docs/configuration.md), [CI Documentation Validation](/docs/ci-validation.md), [Graph Rendering](/docs/graph-rendering.md), [Documentation Index](/docs/index.md) — Add declarative file, symbol and test references with forward and inverse lookup, strict validation, and JSON and HTML inspection.
 
 ## 2026-12-04
 

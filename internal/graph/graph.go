@@ -50,6 +50,7 @@ type DanglingRef struct {
 
 // Graph is the derived read-only projection.
 type Graph struct {
+	ExternalRefs   []parser.ExternalReference // declarations outside the concept graph
 	Nodes          map[string]*Node
 	OutEdges       map[string][]Edge
 	InEdges        map[string][]Edge
@@ -239,6 +240,10 @@ func buildGraph(ctx context.Context, docs []parser.Doc, dir string, prof *profil
 			return nil, err
 		}
 		doc := &sorted[i]
+		for _, ref := range doc.ExternalRefs {
+			ref.Document = filepath.ToSlash(doc.FilePath)
+			g.ExternalRefs = append(g.ExternalRefs, ref)
+		}
 		g.Nodes[doc.FilePath] = &Node{
 			FilePath:    doc.FilePath,
 			Type:        doc.Type,

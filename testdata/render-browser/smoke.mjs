@@ -83,7 +83,8 @@ async function makeCorpus() {
   for (const type of types) await file(corpus, `docs/${type}/index.md`, `# ${type}\n`);
   for (let i = 0; i < 105; i++) {
     const title = i === 0 ? hostile : `Concept ${String(i).padStart(3, "0")}`;
-    let body = `---\ntype: ${types[Math.floor(i / 15)]}\ntitle: ${JSON.stringify(title)}\ndescription: ${JSON.stringify(i === 0 ? description : "Dense browser acceptance fixture")}\ntags: [documentation, example]\n---\n# Concept\n\n## Depends on\n\n`;
+    const externalRefs = i === 0 ? 'external_refs:\n  - {relation: verified_by, path: tests/check.py, symbol: "review<case>"}\n' : "";
+    let body = `---\ntype: ${types[Math.floor(i / 15)]}\ntitle: ${JSON.stringify(title)}\ndescription: ${JSON.stringify(i === 0 ? description : "Dense browser acceptance fixture")}\ntags: [documentation, example]\n${externalRefs}---\n# Concept\n\n## Depends on\n\n`;
     for (let j = 1; j <= 2; j++) body += `[Dependency](/${pathFor((i + j) % 105)})\n`;
     if (i < 47) body += `[Repeated occurrence](/${pathFor((i + 1) % 105)})\n`;
     if (i < 8) body += `[Missing](/docs/missing-${i}.md)\n`;
@@ -99,6 +100,7 @@ try {
   await makeCorpus();
   const full = JSON.parse(render(corpus, "json"));
   assert.equal(full.schema_version, 1);
+  assert.deepEqual(full.external_refs, [{document: pathFor(0), relation: "verified_by", path: "tests/check.py", symbol: "review<case>"}]);
   assert.deepEqual([full.nodes.length, full.edges.length, full.dangling.length], [105, 887, 8]);
   const html = render(corpus, "html");
   const artifact = join(work, "dense.html");
@@ -216,6 +218,8 @@ try {
   assert.equal(await page.locator("#details .detail-title").textContent(), hostile);
   assert.match(await page.locator("#details .description").textContent(), /<img src=/);
   assert.match(await page.locator("#details .description").textContent(), /\\u202e/);
+  assert.equal(await page.locator("#details .record code").textContent(), "review<case>");
+  assert.match(await page.locator("#details .record").filter({hasText: "tests/check.py"}).textContent(), /verified_by/);
   assert.equal(await page.locator("img, a[href], iframe").count(), 0);
   assert.equal(await page.evaluate(() => globalThis.__okfInjected), undefined);
   await page.locator("#details").getByRole("button", {name: "Focus here", exact: true}).click();

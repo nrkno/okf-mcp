@@ -1143,7 +1143,7 @@ func main() {
 				"Each indexed document carries a `bundle` field naming its OKF bundle. "+
 				"Then use `list_docs` (each entry tagged with `bundle`), `list_tags` to discover topics, `get_doc(topic, tags?)` to retrieve a document (scored by title/tag/description match), "+
 				"`validate_doc(type=all|doc|profile|graph)` to validate with explicit status and isError on failure; all is the default and runs every applicable check. A missing optional profile produces a warning; use type=doc for intentional document-only validation, or require_profile=true when profile-backed rules are mandatory. docs is an alias for doc. Use `get_log` for change log entries (each tagged with its source `log.md` path). "+
-				"For graph work, use `graph_search` to discover concept paths by topic, `graph_concept` to inspect a known concept and its relationship types, `graph_relationships` for direct one-hop edges, `graph_trace` for transitive upstream/downstream chains, and `graph_context` to retrieve a bounded neighborhood for reasoning without loading the whole corpus. Use `graph_integrity` to find structural graph defects and `graph_coverage` to check whether concepts of one type reach concepts of another. Relationship types come from the active profile; if the vocabulary is unfamiliar, inspect `graph_concept` or `graph_relationships` rather than guessing type names. "+
+				"Use `external_references` for declared document-to-code or test targets, with exact document, relation, path and symbol filters. For graph work, use `graph_search` to discover concept paths by topic, `graph_concept` to inspect a known concept and its relationship types, `graph_relationships` for direct one-hop edges, `graph_trace` for transitive upstream/downstream chains, and `graph_context` to retrieve a bounded neighborhood for reasoning without loading the whole corpus. Use `graph_integrity` to find structural graph defects and `graph_coverage` to check whether concepts of one type reach concepts of another. Relationship types come from the active profile; if the vocabulary is unfamiliar, inspect `graph_concept` or `graph_relationships` rather than guessing type names. "+
 				"The server is launched with `--enable-hidden` to include dot-directories like `.opencode/`; VCS internals (`.git`, `.hg`, `.svn`) and `node_modules` are always skipped; configured `--exclude-dir` names and the root `.okfignore` policy are also applied to navigation and validation.",
 		),
 	)
@@ -1160,6 +1160,7 @@ func main() {
 	s.AddTool(graphIntegrityTool, graphIntegrityHandler)
 	s.AddTool(graphCoverageTool, graphCoverageHandler)
 	s.AddTool(graphContextTool, graphContextHandler)
+	s.AddTool(externalReferencesTool, externalReferencesHandler)
 
 	if err := server.ServeStdio(s); err != nil {
 		fmt.Fprintf(os.Stderr, "okf-mcp: %v\n", err)

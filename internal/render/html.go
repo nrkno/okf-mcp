@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"path/filepath"
 	"strings"
 )
 
@@ -38,7 +39,8 @@ func renderHTML(ctx context.Context, d document) ([]byte, error) {
 	payload, err := json.Marshal(struct {
 		Graph         document `json:"graph"`
 		DanglingTypes []string `json:"dangling_types"`
-	}{d, types})
+		PathSeparator string   `json:"path_separator"`
+	}{d, types, string(filepath.Separator)})
 	if err != nil {
 		return nil, fmt.Errorf("encode HTML graph: %w", err)
 	}
