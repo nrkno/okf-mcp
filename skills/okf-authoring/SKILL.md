@@ -1,7 +1,7 @@
 ---
 name: okf-authoring
-description: Discover and consume OKF knowledge for agent tasks; author and maintain OKF metadata, .okfignore, .okf-profile.yaml, concept types, relationships, invariants, indexes and logs, and verify their representation. Use when establishing or evolving a structured OKF corpus or diagnosing missing graph enforcement. Not for deciding whether substantive product or technical content is correct.
-compatibility: Requires repository read access and a configured okf-mcp server for observed tool verification; profile checks require graph-capable tools.
+description: Discover and consume OKF knowledge for agent tasks; author and maintain OKF metadata, .okfignore, .okf-profile.yaml, concept types, relationships, invariants, indexes and logs. Trace external_refs from documents to implementation and tests, or from changed code back to documents. Use when establishing or evolving a structured OKF corpus or diagnosing missing graph enforcement. Not for deciding whether substantive product or technical content is correct.
+compatibility: Requires repository read access and a configured okf-mcp server for observed tool verification; profile checks require graph-capable tools. File-based authoring works offline. Code intelligence and code mode are optional.
 license: MIT
 ---
 
@@ -48,6 +48,30 @@ Use this method for development, review, or delegation **even when no documentat
 6. **Package a bounded handoff.** Give the working agent or fresh session the source paths and necessary semantic contracts, constraints, gaps, and verification expectations. Do not copy entire documents or invent unresolved meaning to fill a task template.
 
 If the index is empty or incomplete, check scanner visibility, frontmatter and actual files; fall back to source reads and report the OKF limitation. Do not treat missing search results as proof that a requirement does not exist.
+
+## Trace a document to code and tests
+
+When tracing an accepted claim to code or tests, use the concept's optional `external_refs` frontmatter. Use the repository's relation names, such as `implemented_by` or `verified_by`, a canonical repository-relative target path with forward slashes, and an exact `symbol` when the claim concerns a specific definition. When a resolver is available, inspect the definition in that file and use its indexed name. Omit the symbol for a file-level reference. The [format reference](references/okf-standard.md#external-references) shows both forms. Profile headings, cardinality and ordinary concept links continue to describe relationships between documents.
+
+For example, if `docs/parser.md` contains that reference's declarations, request its targets with these arguments to `external_references`:
+
+```json
+{"document":"docs/parser.md"}
+```
+
+To find documents affected by a change to that function, query the authored target directly:
+
+```json
+{"path":"src/parser.py","symbol":"parse_document"}
+```
+
+Filters match exactly. A path-only lookup also finds file-level references and other symbols in the file. After a removal or rename, query the former identity even if it has disappeared from the code index. Preserve the citing document and mark the target unresolved until you can identify its replacement.
+
+For a larger change, inspect the tools advertised by the host. If code mode and a code-intelligence server are available, one invocation can fetch the relevant declarations, deduplicate target paths and symbols, batch-resolve them, and join results back to each citing document and relation. With code-intel, look for `get_graph` for file and symbol records and `impact` for a bounded search for callers of a changed symbol.
+
+Supply `expected_root` when you know the OKF server's absolute checkout root and confirm the code index covers the same checkout and revision. Without code mode, the same steps work as ordinary calls. Without an index, inspect the cited files directly. If the OKF tool is unavailable, read the frontmatter and search it across the relevant corpus for inverse lookup, recording the scope you checked.
+
+A declaration records intent. An exact definition match establishes existence. For an architecture rule, compare the observed imports or calls with the named rule and identify any paths the analysis did not cover. A skipped test supplies no passing result. A passing test supports what its assertions exercised. Record the revision and the result of each check, including missing or ambiguous targets. The OKF `input_sha256` fingerprint covers the documentation capture. Attributing code and test results to that revision requires their own evidence.
 
 ## Derive relationships from evidence
 

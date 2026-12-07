@@ -3,12 +3,14 @@ type: Log
 title: Documentation Change Log
 description: Chronological record of changes to the docs/ bundle for plattform-okf-mcp.
 tags: [changelog, log, okf, multi-bundle]
-timestamp: 2026-12-07T12:26:05Z
+timestamp: 2026-12-07T14:31:24Z
 ---
 
 # Directory Update Log
 
 ## 2026-12-07
+
+**Update**: [Portable OKF Authoring Skill](/docs/okf-authoring.md), [OKF Standard](/docs/okf-standard.md) — Teach document-to-code declarations, lookup in both directions and revision-specific interpretation of code and test evidence.
 
 **Update**: [OKF Standard](/docs/okf-standard.md) — Document the external-reference extension and preserve concept admission for Markdown that uses that key for unrelated metadata. Exercise forward and inverse lookup and filtered exports on Windows using a real mixed-format corpus.
 
