@@ -52,7 +52,7 @@ external_refs:
 
 Each entry requires a lower_snake_case `relation` beginning with a letter and a canonical repository-relative file `path` using forward slashes. An optional `symbol` identifies an exact, case-sensitive name within that file. Omit `symbol` for a file-level declaration. Values must be nonempty YAML strings without surrounding whitespace or control characters. Unknown fields, duplicate fields and repeated identical declarations are errors.
 
-Authors choose the relation independently of the document relationship profile. The declaration supplies an input for a code index or test runner. It adds no concept edge or cardinality credit. Forward and inverse queries are described in the [MCP tools reference](/docs/tools.md#external_references).
+Authors choose the relation independently of the document relationship profile. The declaration supplies an input for a code index or test runner. It adds no concept edge or cardinality credit. Call `external_references` with `document` for forward lookup, or with `path` and an optional `symbol` for inverse lookup.
 
 ## Type vocabulary
 
