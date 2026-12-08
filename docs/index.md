@@ -9,7 +9,7 @@
 ## Write and validate documents
 
 - [Format a document for the Open Knowledge Format](/docs/okf-standard.md)
-- [Install the portable authoring skill](/docs/okf-authoring.md)
+- [Install and use the portable authoring skill](/docs/okf-authoring.md)
 - [Set up rules for relationships between documents](/docs/okf-profile.md)
 - [Look up profile fields and allowed values](/docs/okf-profile-format.md)
 - [Run documentation checks locally or in continuous integration](/docs/ci-validation.md)
@@ -21,6 +21,6 @@
 
 ## Understand the design and its history
 
-- [How the server indexes and ranks documents](/docs/architecture.md)
+- [Server architecture, document indexing and relationships](/docs/architecture.md)
 - [Browse design decisions and evaluations](/docs/architecture/design/index.md)
 - [Read the documentation change log](/docs/log.md)

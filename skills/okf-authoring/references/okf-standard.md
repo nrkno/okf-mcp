@@ -105,11 +105,13 @@ okf-mcp: WARN: docs/auth.md: missing description
 
 Give the link a label that names the subject or answers “what will I find there?” A stable identifier can follow the name when readers use it to look something up. Preserve the exact target and the heading used by the relationship profile.
 
-For cross-document links in this repository, start the path with a slash. The server resolves it from the scan root. Here is a link to the scoring model.
+This repository generally uses paths that start with a slash for links between documents. The server resolves these paths from the scan root.
 
 ```markdown
 [How the server ranks document matches](/docs/architecture.md)
 ```
+
+An index can link to a file in its own directory by filename. For example, the design index links to `graph-projection.md`. The server resolves that path from the directory containing the index.
 
 ## Update obligation
 
