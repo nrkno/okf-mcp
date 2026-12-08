@@ -26,6 +26,7 @@ Assess formatting, structure, field conformance and applicable repository-profil
 
 ## Assess consumption and concurrency
 
+- **Reader navigation:** Pick a question the bundle answers. Start from its index and follow the visible link labels to the owning document. Record any step that requires guessing a code or reading the change log to find the current rule.
 - **Targeted retrieval:** Given an implementation question, verify the agent identified relevant documents through topic/type/tag search and bounded graph navigation, then read the selected authoritative sources. A high-scoring single `get_doc` result is not a complete inventory.
 - **Authority:** Check that the agent distinguished accepted intent, proposals, superseded material, current code, and tests. A valid graph edge or optional `verified` field is not direct proof of product correctness.
 - **Missing index items:** Compare OKF discovery with known files and scanner visibility; do not accept an empty search as proof of no documentation.

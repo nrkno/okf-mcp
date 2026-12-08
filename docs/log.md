@@ -3,10 +3,14 @@ type: Log
 title: Documentation Change Log
 description: Chronological record of changes to the docs/ bundle for plattform-okf-mcp.
 tags: [changelog, log, okf, multi-bundle]
-timestamp: 2026-12-07T20:24:12Z
+timestamp: 2026-12-08T14:52:21Z
 ---
 
 # Directory Update Log
+
+## 2026-12-08
+
+**Update**: Group the [documentation index](/docs/index.md) by task and link to the [design records](/docs/architecture/design/index.md). The [authoring conventions](/docs/okf-standard.md) explain how to label links and organize larger indexes.
 
 ## 2026-12-07
 

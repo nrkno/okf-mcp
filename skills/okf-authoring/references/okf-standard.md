@@ -85,7 +85,7 @@ okf-mcp: WARN: docs/auth.md: missing description
 ### `index.md`
 
 - **No frontmatter** — this is a hard OKF spec requirement. A frontmatter block in `index.md` will be rendered as literal text.
-- Contains a plain markdown list of links to the other docs in the bundle.
+- List the documents the bundle owns. For a long inventory, group links under tasks or questions that readers bring to the project. A short bundle can use one list. Link to a nested bundle through its index when readers need that route. Keep the current rule or procedure at the destination and the change history in the log.
 - Never indexed by okf-mcp (invariant I-4).
 
 ### `log.md`
@@ -103,13 +103,13 @@ okf-mcp: WARN: docs/auth.md: missing description
 
 ## Cross-link conventions
 
-Links between docs in the same bundle use **bundle-relative paths** rooted at the repo root:
+Give the link a label that names the subject or answers “what will I find there?” A stable identifier can follow the name when readers use it to look something up. Preserve the exact target and the heading used by the relationship profile.
+
+For cross-document links in this repository, start the path with a slash. The server resolves it from the scan root. Here is a link to the scoring model.
 
 ```markdown
-[Architecture](/docs/architecture.md)
+[How the server ranks document matches](/docs/architecture.md)
 ```
-
-Not bare filenames (`architecture.md`) and not absolute filesystem paths.
 
 ## Update obligation
 

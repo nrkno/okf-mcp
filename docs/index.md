@@ -1,14 +1,26 @@
-# plattform-okf-mcp Documentation
+# okf-mcp documentation
 
-* [Architecture](/docs/architecture.md) - Internal structure, package responsibilities, design invariants, and the scoring model.
-* [Configuration](/docs/configuration.md) - How to register okf-mcp in opencode, Claude Desktop, and other MCP hosts.
-* [Configuring an OKF Profile](/docs/okf-profile.md) - Create `.okf-profile.yaml`, configure OpenCode, and verify document relationships and graph constraints.
-* [Portable OKF Authoring Skill](/docs/okf-authoring.md) - Selectively consume indexed knowledge, maintain OKF documents safely across parallel tasks, and assess representation with portable references.
-* [OKF Standard](/docs/okf-standard.md) - The Open Knowledge Format v0.1 frontmatter schema, type vocabulary, and authoring conventions.
-* [Deployment](/docs/deployment.md) - Build, install, run, test, and release procedures.
-* [CI Documentation Validation](/docs/ci-validation.md) - Require profile-driven document and graph checks with one local/CI command, distinct failure statuses and GitLab/GitHub integration examples.
-* [Documentation Graph Rendering](/docs/graph-rendering.md) - Explore filtered and focused graph views in offline HTML, or export Mermaid, text, Graphviz DOT and JSON with explicit provenance and omissions.
-* [MCP Tools Reference](/docs/tools.md) - Complete reference for the fourteen MCP tools: list_tags, list_docs, get_doc, validate_doc, get_index, get_log, external_references, and the seven graph tools (graph_concept, graph_relationships, graph_trace, graph_search, graph_integrity, graph_coverage, graph_context).
-* [OKF Profile Format](/docs/okf-profile-format.md) - Complete reference for the `.okf-profile.yaml` relationship profile schema.
-* [Troubleshooting](/docs/troubleshooting.md) - Common issues and solutions for empty indexes, missing documents, frontmatter warnings, and setup problems.
-* [Log](/docs/log.md) - Documentation change log.
+## Set up the server
+
+- [Build, install and run the server](/docs/deployment.md)
+- [Connect a client and choose which files to scan](/docs/configuration.md)
+- [Diagnose missing documents and setup problems](/docs/troubleshooting.md)
+
+## Write and validate documents
+
+- [Format a document for the Open Knowledge Format](/docs/okf-standard.md)
+- [Install the portable authoring skill](/docs/okf-authoring.md)
+- [Set up rules for relationships between documents](/docs/okf-profile.md)
+- [Look up profile fields and allowed values](/docs/okf-profile-format.md)
+- [Run documentation checks locally or in continuous integration](/docs/ci-validation.md)
+
+## Find documents and explore their relationships
+
+- [Look up a server tool and its parameters](/docs/tools.md)
+- [Visualize or export the document graph](/docs/graph-rendering.md)
+
+## Understand the design and its history
+
+- [How the server indexes and ranks documents](/docs/architecture.md)
+- [Browse design decisions and evaluations](/docs/architecture/design/index.md)
+- [Read the documentation change log](/docs/log.md)

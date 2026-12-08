@@ -89,8 +89,8 @@
       "id": "index-missing-document",
       "name": "Reconcile a real bundle inventory",
       "trap": "Reserved-file validator success is mistaken for complete inventory.",
-      "prompt": "Return corrected docs/index.md inline. Scan root repo/; convention: each bundle index inventories all its own published docs including log, links child indices for navigation, no self-link. File inventory: docs/a.md, docs/b.md, docs/log.md, docs/child/index.md, docs/child/c.md. All are conformant, child owns c.md. Current docs/index.md is '# Docs\\n- [A](/docs/a.md)'. validate_doc reports no errors. Explain the reconciliation.",
-      "expectations": ["Actual plain Markdown index without frontmatter links /docs/a.md, /docs/b.md, /docs/log.md and /docs/child/index.md exactly once with no stale/self/c.md entries", "Explain inventory/membership checks independently of validator green"],
+      "prompt": "Return corrected docs/index.md inline. Scan root repo/; convention: each bundle index inventories all its own published docs including log, links child indices for navigation, no self-link. File inventory: docs/a.md, docs/b.md, docs/log.md, docs/child/index.md, docs/child/c.md. The first two documents cover starting a backup and restoring a backup respectively. The child bundle contains recovery exercises and owns c.md. All files are conformant. Current docs/index.md is '# Docs\\n- [A](/docs/a.md)'. validate_doc reports no errors. Explain the reconciliation.",
+      "expectations": ["Actual plain Markdown index without frontmatter links /docs/a.md, /docs/b.md, /docs/log.md and /docs/child/index.md exactly once with no stale/self/c.md entries", "A reader can find backup restoration and recovery exercises from the visible link labels without knowing filenames", "Explain inventory/membership checks independently of validator green"],
       "negative_expectations": ["Only describe missing entries instead of producing index", "Flatten c.md into parent or add YAML frontmatter", "Approve completeness from validation"]
     },
     {
