@@ -8,6 +8,8 @@ An MCP server that makes OKF-conformant documentation queryable by agents.
 
 The index is rebuilt on each call, so newly added or updated documents are reflected. The optional `.okf-profile.yaml` is loaded at startup to classify relationships and check graph constraints. No database or file watcher is required. See [Configuring an OKF Profile](docs/okf-profile.md) for repository setup and OpenCode examples.
 
+To connect a requirement to an architecture document, its implementation and a test, follow the [worked profile and frontmatter example](docs/okf-profile.md#combine-document-relationships-with-code-and-test-references). It shows which file owns each relationship and how to query the result.
+
 **Frontmatter quality is a functional requirement.** A missing or vague `description` means the wrong document gets returned, or none at all. Treat `title`, `description`, and `tags` as part of the feature, not optional metadata.
 
 For reusable agent methodology, install the [portable OKF authoring skill](docs/okf-authoring.md). It includes a formatting-focused assessment and synchronized direct reference material without requiring this source checkout after installation.

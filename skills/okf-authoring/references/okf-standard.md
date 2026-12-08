@@ -37,12 +37,12 @@ The parser checks the frontmatter and looks for a nonempty `type` before it inte
 external_refs:
   - relation: implemented_by
     path: src/parser.py
-    symbol: Parser.parse
+    symbol: parse_document
   - relation: verified_by
     path: tests/test_parser.py
 ```
 
-Each entry requires a lower_snake_case `relation` beginning with a letter and a canonical repository-relative file `path` using forward slashes. An optional `symbol` identifies an exact, case-sensitive name within that file. Omit `symbol` for a file-level declaration. Values must be nonempty YAML strings without surrounding whitespace or control characters. Unknown fields, duplicate fields and repeated identical declarations are errors.
+Each entry requires a lower_snake_case `relation` beginning with a letter and a canonical repository-relative file `path` using forward slashes. An optional `symbol` identifies an exact, case-sensitive name within that file. Where a code index resolves the declaration, check which name it indexes for that definition. Omit `symbol` for a file-level declaration. Values must be nonempty YAML strings without surrounding whitespace or control characters. Unknown fields, duplicate fields and repeated identical declarations are errors.
 
 Authors choose the relation independently of the document relationship profile. The declaration supplies an input for a code index or test runner. It adds no concept edge or cardinality credit. Call `external_references` with `document` for forward lookup, or with `path` and an optional `symbol` for inverse lookup.
 

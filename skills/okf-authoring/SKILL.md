@@ -1,7 +1,7 @@
 ---
 name: okf-authoring
-description: Discover and consume OKF knowledge for agent tasks; author and maintain OKF metadata, .okfignore, .okf-profile.yaml, concept types, relationships, invariants, indexes and logs, and verify their representation. Use when establishing or evolving a structured OKF corpus or diagnosing missing graph enforcement. Not for deciding whether substantive product or technical content is correct.
-compatibility: Requires repository read access and a configured okf-mcp server for observed tool verification; profile checks require graph-capable tools.
+description: Discover and consume OKF knowledge for agent tasks; author and maintain OKF metadata, .okfignore, .okf-profile.yaml, concept types, relationships, invariants, indexes and logs. Trace external_refs from documents to implementation and tests, or from changed code back to documents. Use when establishing or evolving a structured OKF corpus or diagnosing missing graph enforcement. Not for deciding whether substantive product or technical content is correct.
+compatibility: Requires repository read access and a configured okf-mcp server for observed tool verification; profile checks require graph-capable tools. File-based authoring works offline. Code intelligence and code mode are optional.
 license: MIT
 ---
 
@@ -48,6 +48,37 @@ Use this method for development, review, or delegation **even when no documentat
 6. **Package a bounded handoff.** Give the working agent or fresh session the source paths and necessary semantic contracts, constraints, gaps, and verification expectations. Do not copy entire documents or invent unresolved meaning to fill a task template.
 
 If the index is empty or incomplete, check scanner visibility, frontmatter and actual files; fall back to source reads and report the OKF limitation. Do not treat missing search results as proof that a requirement does not exist.
+
+## Trace a document to code and tests
+
+When tracing an accepted claim to code or tests, use the concept's optional `external_refs` frontmatter. Use the repository's relation names, such as `implemented_by` or `verified_by`, a canonical repository-relative target path with forward slashes, and an exact `symbol` when the claim concerns a specific definition. When a resolver is available, inspect the definition in that file and use its indexed name. Omit the symbol for a file-level reference. The [format reference](references/okf-standard.md#external-references) shows both forms. For a requirement that must cite an anchor, define the document types and a heading-based relationship in `.okf-profile.yaml`. An outgoing invariant with `source_type: requirement`, the relationship name and `min: 1` can require that Markdown link. Put the code and test targets on the requirement itself. They remain discoverable without a profile. If CI must require a `verified_by` declaration or resolve its target, configure the separate code-aware check for that document. The [worked profile and frontmatter example](references/profile-setup.md#combine-document-relationships-with-code-and-test-references) shows the files and validation commands together.
+
+**Choose the lookup by its scope.** Call `external_references` with `{"document":"docs/requirement.md"}` for declarations from one document. For a change to `parse_document`, fetch `{"path":"src/parser.py"}` and retain both exact `symbol: parse_document` rows and rows with no symbol. Other symbol names in the file do not match this change. Adding `"symbol":"parse_document"` to the filter returns only the exact declaration and drops file-level citations, including any architecture document that cites the whole file.
+
+**Compose the two servers.** Check the host's tool catalog for OKF `external_references` and code-intel `get_graph` and `impact`. Point both servers at the same checkout. With `CODE_INTEL` set to the code-intel source checkout and `TARGET` to the absolute target repository root, select one command and submit its generated JavaScript to the host as a single Code Mode `execute` call.
+
+```sh
+node "$CODE_INTEL/integrations/okf/query.mjs" --root "$TARGET" --document docs/requirement.md
+node "$CODE_INTEL/integrations/okf/query.mjs" --root "$TARGET" --path src/parser.py
+node "$CODE_INTEL/integrations/okf/query.mjs" --root "$TARGET" \
+  --changed-path src/parser.py --changed-symbol parse_document
+```
+
+Use `--okf-server` and `--code-server` for host aliases other than `okf_mcp` and `code_intel`. For document and path queries, the program reads OKF declarations once, collects distinct target paths, scans fresh `get_graph` pages for those files and joins results to every declaration. Report a file-level match or a unique exact indexed name as existence evidence. Preserve `ambiguous`, `unsupported_symbol`, `symbol_not_found` and `not_indexed` outcomes. A target marked `page_limit` remains unresolved within the page budget. If the returned root differs, correct the server configuration. If a page is stale or malformed, the epoch changes, or a cursor repeats, discard that scan and start again at the first fresh page. An OKF query error leaves the declaration inventory unknown.
+
+For changed-symbol queries, the program fetches the OKF declarations and bounded caller `impact` together. It joins symbol and file-level references for the changed definition and observed callers. Interpret `traversal` and `capped` together:
+
+| Changed-symbol result | Evidence to report |
+|---|---|
+| `bounded`, `capped: false` | Caller matches within the reported depth, node and language limits. |
+| `incomplete`, `capped: true` | Direct authored references and the callers actually observed. Record the diagnostic and partial coverage. |
+| `incomplete`, `capped: null` | Direct authored references only. Caller evidence was unavailable or unusable. Record the diagnostic. |
+
+For a deletion or rename, preserve direct citations to the old path and name. To discover historical callers, run the query with both servers on the base revision and recheck the affected documents on the current revision. `candidate_tests` lists `verified_by` declarations on the returned documents. Test execution requires separate evidence. For the maintained query contract, read “Review a change in one Code Mode call” in `$CODE_INTEL/docs/okf-integration.md`.
+
+**Manual fallback.** With ordinary MCP calls, send `expected_root` to OKF and `project_root` to code-intel. Apply the same path and symbol filters, pagination, freshness checks and traversal limits. Without code-intel, inspect cited files directly and report caller coverage as unknown. Without OKF, read frontmatter across the relevant corpus, preserve file-level declarations and record the scope searched.
+
+**Qualify the claim.** Record OKF's `input_sha256` as the documentation capture. Check architecture rules against the selected imports or calls and report any gaps. A local `python -m unittest discover -s tests -p test_parser.py` pass is a development observation. A clean checkout can still load stale ignored bytecode. For revision-bound Python evidence, use the reviewed bindings and full commit SHA with the existing unittest qualifier in the [portable setup example](references/profile-setup.md#check-declarations-and-behavior). Record the executed case, revision and outcome. Skipped or missing cases yield incomplete evidence. A passing assertion supports only the behavior it exercised.
 
 ## Derive relationships from evidence
 

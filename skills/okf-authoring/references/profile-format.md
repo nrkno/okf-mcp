@@ -16,6 +16,8 @@ For profile setup, start with [Configuring an OKF Profile](profile-setup.md). Co
 | `relationships` | list | no | Heading → edge-type mappings |
 | `invariants` | list | no | Cardinality rules over relationships |
 
+Strict profile validation rejects unknown keys. Put `external_refs` in a concept's document frontmatter when it names code or tests. Profile relationships and invariants count links between indexed documents. A CI verifier can separately require a declaration with a `required_refs` policy rule. Use the worked project in [Configuring an OKF Profile](profile-setup.md) to check each rule independently.
+
 ## 3. `concept_types[]`
 
 | Field | Type | Required | Description |

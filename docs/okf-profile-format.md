@@ -3,7 +3,7 @@ type: Configuration
 title: OKF Profile Format
 description: Complete reference for the .okf-profile.yaml relationship profile used by okf-mcp to classify Markdown links into typed graph edges and enforce graph integrity invariants.
 tags: [profile, okf, yaml, schema, graph, relationships, invariants]
-timestamp: 2026-12-04T00:00:00+01:00
+timestamp: 2026-12-07T14:47:50Z
 ---
 
 # OKF Profile Format
@@ -23,6 +23,8 @@ For profile setup, start with [Configuring an OKF Profile](/docs/okf-profile.md)
 | `concept_types` | list | Strict validation: **yes**; navigation loader: no | Canonical document categories; strict validation requires a non-empty vocabulary in a present profile |
 | `relationships` | list | no | Heading → edge-type mappings |
 | `invariants` | list | no | Cardinality rules over relationships |
+
+Strict profile validation rejects unknown keys. Put `external_refs` in a concept's document frontmatter when it names code or tests. Profile relationships and invariants count links between indexed documents. A CI verifier can separately require a declaration with a `required_refs` policy rule. Use the worked project in [Configuring an OKF Profile](/docs/okf-profile.md) to check each rule independently.
 
 ## 3. `concept_types[]`
 

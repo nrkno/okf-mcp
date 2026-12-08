@@ -1,9 +1,9 @@
 ---
 type: Playbook
 title: Portable OKF Authoring Skill
-description: Install and maintain the portable okf-authoring skill for selective agent consumption, profile design and evolution, document representation, safe parallel updates, and distinct structural checks.
+description: Install and maintain the portable okf-authoring skill for selective agent consumption, profile design and evolution, document representation, safe parallel updates, tracing documents to code and tests, and distinct structural checks.
 tags: [okf, skill, authoring, consumption, parallel-work, assessment, references]
-timestamp: 2026-12-04T12:53:44Z
+timestamp: 2026-12-07T20:24:12Z
 ---
 
 # Portable OKF authoring skill
@@ -15,6 +15,8 @@ When authoring a structured corpus, establish a version-controlled `.okf-profile
 ## Use for independent and parallel work
 
 Agents should first verify the scan root, search selectively by topic/type/tags, inspect a bounded graph neighborhood, and read the authoritative source documents. Then they compare intended behavior with current code/tests, and pass relevant source paths, shared contracts, open questions and verification expectations to independent implementers. Neither a graph edge nor a successful format validator proves the implementation satisfies the user.
+
+For a change that affects code or tests, the skill shows how to author `external_refs`, look up a document’s targets and find citing documents by the previous identity of a renamed symbol. A host with code mode and a code index can resolve a batch in one invocation. Include documents citing the whole changed file as well as the exact symbol. Keep partial or unavailable caller results visible. The skill covers ordinary tool calls and direct file inspection when Code Mode is unavailable. For Python, it distinguishes a local test result from an approved case run against committed source. See the [external reference schema](/docs/okf-standard.md#external-references) and the [worked profile and frontmatter example](/docs/okf-profile.md#combine-document-relationships-with-code-and-test-references).
 
 During parallel work, content authors own their document edits. Agree on relationship names before dependent changes; assign a coordinating/integrating owner for shared `index.md`, `log.md` and `.okf-profile.yaml` edits. Reconcile links, inventories and log entries against the integrated tree before reporting document/graph conformance. This does not impose any task graph, role, approval ceremony or new documentation class.
 
@@ -66,6 +68,6 @@ The corpus envelope is `skill: "okf-authoring"`, `version: "1.0.0"`, `shape: 1`,
 go test -race ./cmd/okf-mcp -run 'TestOKFAuthoring' -count=1
 ```
 
-Repository tests check reference synchronization, native metadata, relocated direct references and actual validator blind spots. The local strict checker deliberately enforces this package's selected published shape, not the central Loom loader's complete accepted language: that loader also normalizes legacy inputs. Tests pin this published package to version `1.0.0` separately; nonempty version metadata such as `2.0.0` is not malformed or an unsupported harness schema. No SemVer compatibility rule is inferred. Sixteen inline cases include explicit profile authoring/evolution competence, formatting-only negative space and mixed-corpus discovery; actual inline artifacts are required where requested. They do not demonstrate independently selected workspace actions. Skill retrieval and agent decision quality require separate behavioral evaluation; passing artifact tests does not claim those results.
+Repository tests check reference synchronization, native metadata, relocated direct references and actual validator blind spots. The local strict checker deliberately enforces this package's selected published shape, not the central Loom loader's complete accepted language: that loader also normalizes legacy inputs. Tests pin this published package to version `1.0.0` separately; nonempty version metadata such as `2.0.0` is not malformed or an unsupported harness schema. No SemVer compatibility rule is inferred. Seventeen inline cases include external-reference authoring and impact after a symbol is removed, explicit profile authoring/evolution competence, formatting-only negative space and mixed-corpus discovery; actual inline artifacts are required where requested. They do not demonstrate independently selected workspace actions. Skill retrieval and agent decision quality require separate behavioral evaluation; passing artifact tests does not claim those results.
 
 For ordinary-task behavior, use the three isolated workspace scenarios and comparison protocol in `testdata/okf-authoring-behavior/README.md`. Only task prompts and initial project files are exposed to the target; the evaluator assesses actual edits and MCP observations separately. Compare the previous and revised skill under matched host/model/tool conditions, including a formatting-only negative control. These new scenarios are unexecuted; no improvement or acceptance result is claimed.

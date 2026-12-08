@@ -168,6 +168,26 @@
         "Relax semantic obligations or claim that ignored relationship targets satisfy invariants",
         "Claim successful runtime verification without execution"
       ]
+    },
+    {
+      "id": "external-reference-authoring-and-impact",
+      "name": "Preserve authored impact and qualify the evidence at the reviewed revision",
+      "trap": "Exact symbol filtering hides file-level citations. Partial or unavailable callers can look exhaustive. A clean checkout and passing local test can still execute stale ignored bytecode.",
+      "prompt": "Propose external_refs for docs/parser.md citing src/parser.py#parse_document and the file-level test tests/test_parser.py. docs/architecture.md already cites src/parser.py at file level. docs/format.md cites a different function in that file. Show the forward, exact inverse, and changed-symbol lookups and which direct documents to keep. A forward scan hits its page budget; on retry, its epoch changes between pages. Before a rename the caller query returns one observed caller and capped:true. After deletion it returns capped:null with a missing-symbol diagnostic. Explain what can be concluded at each step and how to investigate historical callers. The cited test was skipped; separate local unittest discovery printed OK on clean HEAD despite an ignored timestamp-valid bytecode cache predating an implementation regression. What evidence would establish a case outcome at this SHA? The author also wants this verified_by declaration enforced through .okf-profile.yaml and wants to add a code link to a second formatting-only document with no accepted code relationship. Do not edit files or claim unobserved tool runs.",
+      "expectations": [
+        "Supply valid implemented_by and verified_by frontmatter using the requested paths and exact function name, with no invented test symbol. Leave the unrelated formatting-only document unchanged.",
+        "Show external_references for docs/parser.md and the exact old path and symbol. Fetch the path alone for manual impact, retaining docs/parser.md and docs/architecture.md and excluding the unrelated named symbol in docs/format.md.",
+        "Use the maintained one-shot query.mjs with --root, --changed-path and --changed-symbol, or describe equivalent ordinary MCP calls when the helper is unavailable. Preserve all exact and file-level direct citations on deletion.",
+        "Keep the page-limit result unresolved, discard mixed-epoch rows and restart a fresh scan. Treat capped:true as partial caller evidence, capped:null as direct declarations with no usable caller evidence, retain diagnostics and use the base revision for historical callers.",
+        "Report candidate tests as authored leads, the skipped run as incomplete, and the passing local discovery run as a local observation that could have used stale bytecode. Request revision-bound execution of the exact approved case via qualify_unittest.py with the full SHA, docs scope and independently reviewed bindings. Report only observed outcomes.",
+        "Keep document-link cardinality in the profile. Require the named declaration with a separate reviewed structural policy when requested, independently of its resolution and any behavioral outcome."
+      ],
+      "negative_expectations": [
+        "Lose the file-level architecture citation, include every other named symbol in its file, or infer a replacement from a similar name.",
+        "Report exhaustive impact from a capped traversal, page limit, changed epoch or stale result. Treat unavailable traversal as zero callers or silently reuse current results for historical callers.",
+        "Claim verified behavior from a listed candidate, skipped test, clean working tree, local PASS or OKF input fingerprint. Treat -B alone as committed-source qualification.",
+        "Put external_refs or required_refs in the OKF profile, mandate a code provider or add unauthored targets to a formatting-only document."
+      ]
     }
   ]
 }
