@@ -3,7 +3,7 @@ type: Playbook
 title: Portable OKF Authoring Skill
 description: Install and maintain the portable okf-authoring skill for selective agent consumption, profile design and evolution, document representation, safe parallel updates, tracing documents to code and tests, and distinct structural checks.
 tags: [okf, skill, authoring, consumption, parallel-work, assessment, references]
-timestamp: 2026-12-07T20:24:12Z
+timestamp: 2026-12-16T10:42:43Z
 ---
 
 # Portable OKF authoring skill
@@ -68,6 +68,8 @@ The corpus envelope is `skill: "okf-authoring"`, `version: "1.0.0"`, `shape: 1`,
 go test -race ./cmd/okf-mcp -run 'TestOKFAuthoring' -count=1
 ```
 
-Repository tests check reference synchronization, native metadata, relocated direct references and actual validator blind spots. The local strict checker deliberately enforces this package's selected published shape, not the central Loom loader's complete accepted language: that loader also normalizes legacy inputs. Tests pin this published package to version `1.0.0` separately; nonempty version metadata such as `2.0.0` is not malformed or an unsupported harness schema. No SemVer compatibility rule is inferred. Seventeen inline cases include external-reference authoring and impact after a symbol is removed, explicit profile authoring/evolution competence, formatting-only negative space and mixed-corpus discovery; actual inline artifacts are required where requested. They do not demonstrate independently selected workspace actions. Skill retrieval and agent decision quality require separate behavioral evaluation; passing artifact tests does not claim those results.
+Repository tests check reference synchronization, native metadata, relocated direct references and actual validator blind spots. The local strict checker deliberately enforces this package's selected published shape, not the central Loom loader's complete accepted language: that loader also normalizes legacy inputs. Tests pin this published package to version `1.0.0` separately; nonempty version metadata such as `2.0.0` is not malformed or an unsupported harness schema. No SemVer compatibility rule is inferred.
+
+The inline cases cover decisions such as how to preserve a current rule when moving history to the log, trace a removed symbol, update a profile and distinguish formatting from content review. Supply the actual artifact when the prompt requests one. Evaluating how an agent discovers the skill and acts in a workspace requires a separate trial.
 
 For ordinary-task behavior, use the three isolated workspace scenarios and comparison protocol in `testdata/okf-authoring-behavior/README.md`. Only task prompts and initial project files are exposed to the target; the evaluator assesses actual edits and MCP observations separately. Compare the previous and revised skill under matched host/model/tool conditions, including a formatting-only negative control. These new scenarios are unexecuted; no improvement or acceptance result is claimed.
