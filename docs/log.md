@@ -3,10 +3,14 @@ type: Log
 title: Documentation Change Log
 description: Chronological record of changes to the docs/ bundle for plattform-okf-mcp.
 tags: [changelog, log, okf, multi-bundle]
-timestamp: 2026-12-08T15:45:46Z
+timestamp: 2026-12-16T10:44:59Z
 ---
 
 # Directory Update Log
+
+## 2026-12-16
+
+**Update**: `go.mod` — Raised the [minimum Go version](/docs/deployment.md#prerequisites) to 1.26.12 and pinned the [GitLab validation image](/docs/ci-validation.md#reusable-gitlab-ci-template) to the same patch so the job can build with its local toolchain.
 
 ## 2026-12-08
 

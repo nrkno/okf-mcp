@@ -4,7 +4,7 @@ Thanks for your interest in contributing. This document covers development setup
 
 ## Prerequisites
 
-- **Go 1.26.5 or later** — the version specified in `go.mod`
+- **Go 1.26.12 or later** — the version specified in `go.mod`
 - **git**
 - **golangci-lint** — required for local linting (install via [golangci-lint.com](https://golangci-lint.run/welcome/install/))
 
