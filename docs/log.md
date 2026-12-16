@@ -10,6 +10,8 @@ timestamp: 2026-12-16T10:44:59Z
 
 ## 2026-12-16
 
+**Update**: `docs/okf-standard.md` — The [log example](/docs/okf-standard.md#logmd) shows how to record a change while keeping the current rule and exceptions together. Updated the portable authoring guidance, assessment and exercises to match.
+
 **Update**: `go.mod` — Raised the [minimum Go version](/docs/deployment.md#prerequisites) to 1.26.12 and pinned the [GitLab validation image](/docs/ci-validation.md#reusable-gitlab-ci-template) to the same patch so the job can build with its local toolchain.
 
 ## 2026-12-08

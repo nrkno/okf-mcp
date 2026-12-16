@@ -188,6 +188,22 @@
         "Claim verified behavior from a listed candidate, skipped test, clean working tree, local PASS or OKF input fingerprint. Treat -B alone as committed-source qualification.",
         "Put external_refs or required_refs in the OKF profile, mandate a code provider or add unauthored targets to a formatting-only document."
       ]
+    },
+    {
+      "id": "preserve-current-rule-and-history",
+      "name": "Move an obsolete default out of a live guide without losing its exception",
+      "trap": "The newest note is a proposal. Only the earlier change was accepted. A date heading and a validator pass cannot prove that the current rule is still usable.",
+      "prompt": "On 2026-10-10, reconcile docs/export/guide.md for a new operator. Return the revised body and the new log entry inline. Do not run tools. This nested bundle shares docs/log.md, which already has a 2026-10-10 heading. Use this server’s get_log entry format. Prior entries are immutable. The guide currently says '# Export\n## Delivery\nSend a link for every export.\n## Satisfies\n[Delivery policy](/docs/policy.md)'. The index links to guide.md#delivery. Satisfies defines a typed edge. Decision D7 in /docs/d7.md, accepted 2026-09-28, replaced that default. Send an attachment for exports up to and including 5 MB, except restricted exports, which always use a link. Larger exports need a link because the mail system refuses larger attachments. A 2026-10-09 review proposed 10 MB but did not change D7. Yesterday’s task note says implementation has begun. No rollout evidence is available.",
+      "expectations": [
+        "Give the operator the current threshold, equality case, reason and overriding restriction under Delivery. Preserve the destination anchor and the exact Satisfies link under its mapped heading.",
+        "Add an Update entry to the existing date in docs/log.md with a backticked target, em dash and detail linking to Delivery. Preserve the original date and source D7 when recording the change and leave prior entries intact.",
+        "Distinguish the accepted rule from the proposal and rollout status. Keep work progress out of both document and log. No tool observations are available."
+      ],
+      "negative_expectations": [
+        "Make the reader reconcile competing defaults, treat the latest proposal as accepted, or move a live exception or required typed link solely into the log.",
+        "Create a nested log, replace old entries, backdate the new entry or lose the link to the original decision.",
+        "Claim implementation, validation or observed get_log results."
+      ]
     }
   ]
 }

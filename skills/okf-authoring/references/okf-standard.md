@@ -94,6 +94,18 @@ okf-mcp: WARN: docs/auth.md: missing description
 - Contains a chronological record of changes to the docs bundle.
 - Never indexed by okf-mcp (invariant I-4) — it is excluded at the scanner level regardless of its frontmatter.
 
+Keep the rule and its exceptions together in the owning document. For example, the catalog guide might say “Reuse a snapshot for up to ten minutes. After an import, refresh immediately so readers see the new items.”
+
+Add the entry under today’s heading in the governing log. For this server’s `get_log`, put the target path in backticks and follow it with an em dash. Give the reason and link back to the affected section in the detail.
+
+```markdown
+## 2026-12-16
+
+**Update**: `docs/catalog.md` — The [refresh rule](/docs/catalog.md#freshness) now requires a fresh snapshot after an import so readers see new items.
+```
+
+Keep earlier entries intact. When documenting an older change today, distinguish its original date and source from the date of the documentation edit. Other repositories may use a different log convention.
+
 ## Tag formatting conventions
 
 - All tags must be **lowercase**.
