@@ -168,6 +168,12 @@ invariants:
 - Write link labels in the words a reader would use to find the destination. Add a stable identifier after the subject when it helps someone look up the record. Keep the link target and any relationship-defining heading intact. Use task or topic headings in a long index. Point to the owning document for the answer and to the child index for a nested bundle.
 - **In this repository**, `log.md` uses `type: Log` frontmatter; upstream OKF does not universally require that metadata. Preserve newest-first `## YYYY-MM-DD` entries and follow each target repository's log policy. For documentation changes, record affected documents in the applicable current-date log and update metadata required by that repository. A structurally valid but stale log is not current. OKF v0.2 favors `generated.at` for provenance, while legacy v0.1 `timestamp` remains readable; never fabricate producer or verification identity.
 
+### Separate current rules from history
+
+Lead with what readers can rely on and why. Fold accepted amendments into the section they change. Keep exceptions, evidence limits and unresolved questions that affect the next action alongside the rule. Preserve stable IDs, inbound anchors, typed links and their headings. Follow the repository's supersession rules for immutable records. If authority is unclear, flag the conflict.
+
+Move superseded explanations to the bundle’s governing `log.md`. Summarize what changed and why, then link back to the current section. See the [example for this server’s log reader](references/okf-standard.md#logmd). Keep earlier entries intact. For older notes, retain the original date and source when known. Check that readers can still reach the supporting evidence before removing repeated text. Leave task progress and session notes in the work record.
+
 ## Coordinate parallel documentation updates
 
 Documentation changes may be written alongside independent implementation tasks. Before dispatch, identify the **content owner** and the owner of any shared `index.md`, `log.md`, and `.okf-profile.yaml` edits.
