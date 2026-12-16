@@ -3,14 +3,14 @@ type: Playbook
 title: Deployment
 description: How to build, install, run, test, validate, and release okf-mcp — from local development to production binaries.
 tags: [deployment, build, release, go, binary, install, validate, pre-commit]
-timestamp: 2026-12-03T13:08:31Z
+timestamp: 2026-12-16T10:44:59Z
 ---
 
 # Deployment
 
 ## Prerequisites
 
-- Go 1.26.11 or later (the version in `go.mod`).
+- Go 1.26.12 or later (the version in `go.mod`).
 
 ## Build from source
 

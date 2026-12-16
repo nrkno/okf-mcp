@@ -3,7 +3,7 @@ type: Playbook
 title: CI Documentation Validation
 description: Run profile-driven document and relationship checks locally and in CI, interpret failure exit codes, and adopt the gate without changing existing pipeline behavior.
 tags: [ci, validation, profile, graph, relationships, gitlab, github]
-timestamp: 2026-12-07T20:24:12Z
+timestamp: 2026-12-16T10:44:59Z
 ---
 
 # CI documentation validation
@@ -203,10 +203,10 @@ The template uses `allow_failure: false`, a ten-minute job timeout and an empty 
 The job fetches `https://github.com/nrkno/okf-mcp.git` into a private temporary checkout, verifies that its detached commit equals `source-ref`, and runs that revision's shared adapter. It builds in this image:
 
 ```text
-golang:1.26.11-bookworm@sha256:ea47ee45f1284d60f9cc09cb2c3bb4f508c256b640bd8bb30342ff13d1adcb52
+golang:1.26.12-bookworm@sha256:3b99e9aac875be108f84977411858dff8155b1ee26f154a4c025139f7b3353ff
 ```
 
-The multi-platform manifest digest was obtained from the official Docker Registry and checked against the manifest bytes on 2026-12-03. It pins the Go build image separately from the validator source. Use a Linux runner with a container executor that honors the job image; a shell executor does not provide this pinned toolchain. Review both pins when upgrading. Fetch and build errors fail the job; there is no branch fallback or dependency on the repository's older Go module path resolving through a redirect.
+The multi-platform digest from Docker Hub’s official Go image pins the build environment independently of the validator source. Use a Linux container executor that honors the job image. A shell executor uses its own toolchain. Review both pins when upgrading. Fetch and build errors fail the job. The job never falls back to a branch or relies on a redirect from the older Go module path.
 
 The declared include inputs are authoritative for the validation invocation. The bootstrap binds them inside the script before fetching source or starting validation, overwriting inherited `OKF_*` values. Pipeline, project, group, instance and dotenv variables cannot select a different `source-ref`, scope, profile, mode or profile requirement. Change these through the include's `inputs` mapping. GitLab resolves inputs while creating the pipeline; mapping them only to job variables would let [higher-precedence CI/CD variables](https://docs.gitlab.com/ci/variables/#cicd-variable-precedence) replace them. This protects input selection from variable precedence; a consumer can still deliberately replace the job's script or other YAML configuration.
 

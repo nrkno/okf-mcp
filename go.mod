@@ -1,6 +1,6 @@
 module github.com/nrkno/plattform-okf-mcp
 
-go 1.26.11
+go 1.26.12
 
 require (
 	github.com/mark3labs/mcp-go v1.6.0
