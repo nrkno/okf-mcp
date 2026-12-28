@@ -64,8 +64,9 @@ Owns the in-memory doc slice and exposes operations for the MCP tools:
 - `Reserved() []ReservedFile` — returns reserved file metadata (index.md, log.md) from the last Rebuild (I-8). Each entry carries a `Bundle` field. Reserved files never appear in `Docs()` (I-4).
 - `Tree() TreeNode` — returns the bundle tree built from docs and reserved files (I-11). Leaf nodes (files and reserved) carry a `Bundle` field; directory nodes do not.
 - `Graph() *graph.Graph` — returns the current graph projection built during the last Rebuild.
+- `RebuildForLinks() (*graph.Graph, error)` — uses the same live scan and profile for `graph_relationships` and `graph_trace`. It stops on the first document parse failure, which could otherwise hide an incoming link. The query uses the graph returned by its own rebuild so a concurrent discovery call cannot substitute a partial projection.
 
-Per-file parse errors are logged to stderr and skipped; they do not abort the MCP `Rebuild` path. Zero conformant docs is logged as a warning but is not an error (invariant I-7). CLI validation uses `RebuildFromSnapshot(contents)` over captured file bytes, rejects parse failures and checks graph/index membership against its independent file inventory. Rendering uses the context-aware snapshot path too, aborting parse failures while explicitly listing ordinary non-concept Markdown. This does not change MCP indexing omissions.
+Ordinary discovery logs per-file parse errors and skips the affected files. Zero conformant docs is logged as a warning but is not an error (invariant I-7). CLI validation uses `RebuildFromSnapshot(contents)` over captured file bytes, rejects parse failures and checks graph/index membership against its independent file inventory. Rendering uses the context-aware snapshot path too, aborting parse failures while explicitly listing ordinary non-concept Markdown. This does not change MCP indexing omissions.
 
 ### `internal/matcher`
 

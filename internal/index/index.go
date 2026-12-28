@@ -80,21 +80,33 @@ func (idx *Index) ScanOptions() scanner.ScanOptions {
 // If no conformant docs are found the result is logged as a warning to stderr
 // and Rebuild returns nil (invariant I-7: zero docs is not an error).
 func (idx *Index) Rebuild() error {
+	_, err := idx.rebuild(false)
+	return err
+}
+
+// RebuildForLinks refuses to silently drop links when a source fails parsing.
+// Return this rebuild's graph directly: another concurrent discovery call could
+// otherwise replace it with a more permissive projection before the query.
+func (idx *Index) RebuildForLinks() (*graph.Graph, error) {
+	return idx.rebuild(true)
+}
+
+func (idx *Index) rebuild(requireParsed bool) (*graph.Graph, error) {
 	opts := idx.scanOpts
 	ignore, err := scanner.LoadIgnore(idx.dir)
 	if err != nil {
-		return fmt.Errorf("index: %w", err)
+		return nil, fmt.Errorf("index: %w", err)
 	}
 	opts.Ignore = ignore
 	result, err := scanner.ScanAll(idx.dir, opts)
 	if err != nil {
-		return fmt.Errorf("index: scan %s: %w", idx.dir, err)
+		return nil, fmt.Errorf("index: scan %s: %w", idx.dir, err)
 	}
 
 	for _, path := range result.ExcludedDirs {
 		rel, err := filepath.Rel(idx.dir, path)
 		if err != nil {
-			return fmt.Errorf("index: excluded directory %q: %w", path, err)
+			return nil, fmt.Errorf("index: excluded directory %q: %w", path, err)
 		}
 		fmt.Fprintf(os.Stderr, "okf-mcp: excluded directory %q\n", filepath.ToSlash(rel))
 	}
@@ -103,7 +115,7 @@ func (idx *Index) Rebuild() error {
 		for _, path := range paths {
 			rel, err := filepath.Rel(idx.dir, path)
 			if err != nil {
-				return fmt.Errorf("index: ignored path %q: %w", path, err)
+				return nil, fmt.Errorf("index: ignored path %q: %w", path, err)
 			}
 			fmt.Fprintf(os.Stderr, "okf-mcp: ignored by %s: %q\n", scanner.IgnoreFilename, filepath.ToSlash(rel))
 		}
@@ -112,6 +124,13 @@ func (idx *Index) Rebuild() error {
 	for _, absPath := range result.Docs {
 		doc, ok, parseErr := parser.Parse(absPath)
 		if parseErr != nil {
+			if requireParsed {
+				rel, err := filepath.Rel(idx.dir, absPath)
+				if err != nil {
+					return nil, fmt.Errorf("index: cannot determine source path: %w", err)
+				}
+				return nil, fmt.Errorf("incomplete link graph: could not read or parse %q. Run validate_doc with type graph for details", filepath.ToSlash(rel))
+			}
 			fmt.Fprintf(os.Stderr, "okf-mcp: WARN: skipping %s: %v\n", absPath, parseErr)
 			continue
 		}
@@ -154,10 +173,10 @@ func (idx *Index) Rebuild() error {
 	// never observe an index with a graph from another rebuild (I-20, I-28).
 	g := graph.Build(docs, idx.dir, idx.profile)
 	if err := ignore.Unchanged(); err != nil {
-		return fmt.Errorf("index: %w", err)
+		return nil, fmt.Errorf("index: %w", err)
 	}
 	idx.replace(docs, reserved, g)
-	return nil
+	return g, nil
 }
 
 // RebuildFromSnapshot replaces the index from a complete captured Markdown

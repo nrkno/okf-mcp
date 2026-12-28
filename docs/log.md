@@ -10,7 +10,7 @@ timestamp: 2026-12-28T00:00:00Z
 
 ## 2026-12-28
 
-**Update** — [Graph queries](/docs/tools.md#graph_relationships) distinguish an unknown source from an isolated concept. [Frontmatter relationships](/docs/okf-standard.md#document-relationships) appear in both directions and [exports](/docs/graph-rendering.md) identify their source lines. [Validation](/docs/ci-validation.md) checks concept targets and external files. The [projection design](/docs/architecture/design/graph-projection.md#graph_relationships) records the qualification cases.
+**Update** — [Graph queries](/docs/tools.md#graph_relationships) distinguish an unknown source from an isolated concept and report parse failures that could hide links. [Frontmatter relationships](/docs/okf-standard.md#document-relationships) appear in both directions and [exports](/docs/graph-rendering.md) identify their source lines. [Validation](/docs/ci-validation.md) checks concept targets and external files. The [projection design](/docs/architecture/design/graph-projection.md#graph_relationships) records the qualification cases.
 
 ## 2026-12-16
 

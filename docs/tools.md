@@ -427,7 +427,7 @@ Returns metadata and edge counts for a single concept (indexed document) identif
 
 ## `graph_relationships`
 
-Return direct Markdown and [frontmatter relationships](/docs/okf-standard.md#document-relationships) for a known concept. Use `graph_trace` for transitive traversal. Both tools require the exact indexed source path, even on an empty corpus. A known source with no matching links succeeds with empty arrays. Navigation can skip malformed documents, which can hide incoming links. Run complete validation on the same corpus before relying on absence.
+Return direct Markdown and [frontmatter relationships](/docs/okf-standard.md#document-relationships) for a known concept. Use `graph_trace` for transitive traversal. Both tools require the exact indexed source path, even on an empty corpus. A known source with no matching links succeeds with empty arrays. A parse failure anywhere in the selected, non-reserved Markdown can hide links. Both tools return an error naming the first affected file. Run `validate_doc` with `type: graph`, correct the source and retry. Discovery tools such as `graph_search` remain available. Plain Markdown and parseable frontmatter without a `type` stay outside the graph. Validate the whole corpus before relying on absence.
 
 For either direction, `file_line` points into the authored source. A YAML link keeps the original `relationship_key`, an empty heading and `line: 0`. For example, a `stories` declaration on file line 8 appears in the target’s incoming list with the same key and file line. A profile without that name supplies the generic inverse `referenced_by`.
 
@@ -474,6 +474,7 @@ Each incoming edge:
 |-----------|---------------|
 | `file_path` missing | `file_path is required` |
 | Unknown source | `concept not found: "<path>"` |
+| A document could not be parsed | `incomplete link graph` with the source path and validation guidance |
 | Invalid `direction` | `invalid direction "<value>": must be "outgoing", "incoming", or "both"` |
 
 ---
@@ -515,6 +516,7 @@ Each step:
 |-----------|---------------|
 | `file_path` missing | `file_path is required` |
 | Unknown source | `concept not found: "<path>"` |
+| A document could not be parsed | `incomplete link graph` with the source path and validation guidance |
 | Invalid `direction` | `invalid direction "<value>": must be "upstream" or "downstream"` |
 
 ---

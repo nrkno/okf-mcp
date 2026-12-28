@@ -87,7 +87,7 @@ var graphConceptTool = mcp.NewTool("graph_concept",
 
 // graphRelationshipsTool returns outgoing and incoming relationships for a concept.
 var graphRelationshipsTool = mcp.NewTool("graph_relationships",
-	mcp.WithDescription("Return direct Markdown and frontmatter relationships for an indexed concept. Unknown source paths return a tool error. Use file_line for editor positions and graph_trace for transitive traversal."),
+	mcp.WithDescription("Return direct Markdown and frontmatter relationships for an indexed concept. Unknown sources and document parse errors return a tool error. Use file_line for editor positions and graph_trace for transitive traversal."),
 	mcp.WithString("file_path",
 		mcp.Required(),
 		mcp.Description("Relative path of the concept document"),
@@ -102,7 +102,7 @@ var graphRelationshipsTool = mcp.NewTool("graph_relationships",
 
 // graphTraceTool traces upstream or downstream relationships from a concept.
 var graphTraceTool = mcp.NewTool("graph_trace",
-	mcp.WithDescription("Follow relationships transitively from an indexed concept. Unknown source paths return a tool error."),
+	mcp.WithDescription("Follow relationships transitively from an indexed concept. Unknown sources and document parse errors return a tool error."),
 	mcp.WithString("file_path",
 		mcp.Required(),
 		mcp.Description("Relative path of the starting concept"),
@@ -547,12 +547,12 @@ func graphRelationshipsHandler(_ context.Context, req mcp.CallToolRequest) (*mcp
 
 	relType, _ := args["type"].(string)
 
-	if err := idx.Rebuild(); err != nil {
+	g, err := idx.RebuildForLinks()
+	if err != nil {
 		fmt.Fprintf(os.Stderr, "okf-mcp: ERROR: rebuild failed: %v\n", err)
 		return mcp.NewToolResultError(err.Error()), nil
 	}
 
-	g := idx.Graph()
 	if _, ok := g.Concept(filePath); !ok {
 		return mcp.NewToolResultError(fmt.Sprintf("concept not found: %q", filePath)), nil
 	}
@@ -615,12 +615,12 @@ func graphTraceHandler(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToo
 		maxDepth = 20
 	}
 
-	if err := idx.Rebuild(); err != nil {
+	g, err := idx.RebuildForLinks()
+	if err != nil {
 		fmt.Fprintf(os.Stderr, "okf-mcp: ERROR: rebuild failed: %v\n", err)
 		return mcp.NewToolResultError(err.Error()), nil
 	}
 
-	g := idx.Graph()
 	if _, ok := g.Concept(filePath); !ok {
 		return mcp.NewToolResultError(fmt.Sprintf("concept not found: %q", filePath)), nil
 	}

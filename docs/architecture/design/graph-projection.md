@@ -10,6 +10,9 @@ external_refs:
     symbol: TestUnknownSourceIsNotAnEmptyResult
   - relation: verified_by
     path: cmd/okf-mcp/document_links_test.go
+    symbol: TestMalformedSourceCannotHideIncomingLinks
+  - relation: verified_by
+    path: cmd/okf-mcp/document_links_test.go
     symbol: TestHeaderLinksRoundTrip
   - relation: verified_by
     path: cmd/okf-mcp/document_links_test.go
@@ -745,6 +748,8 @@ Look up a single concept (document) by its file path and return its graph-level 
 Get relationships for an indexed concept, filtered by direction and optional type. A missing source returns a tool error. Both directions retain the authored [relationship key and physical line](/docs/tools.md#graph_relationships). The original body-relative `line` is zero for YAML links.
 
 **Qualification.** Declare a scenario’s story in `relationships.stories`. Query the scenario and then the story. Both must identify the same occurrence. Replace the path with an existing asset and require a blocking dangling finding. Restore the story, delete an externally referenced file and require `missing_external_target` in complete and graph validation. Document-only checks still accept the well-formed declaration. These cases run in `cmd/okf-mcp/document_links_test.go`.
+
+Keep a valid Markdown link and break the source’s YAML relationship declaration. Both incoming lookup and upstream trace on the target must name the malformed file and direct the caller to validation. Confirm that ordinary concept discovery still works. Repair the source and verify that both queries recover on the same server. Foreign Markdown without an OKF type may use the same key for unrelated metadata.
 
 **Parameters:**
 

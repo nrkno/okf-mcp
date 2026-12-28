@@ -2,6 +2,7 @@ package main
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/nrkno/plattform-okf-mcp/internal/scanner"
@@ -28,6 +29,7 @@ func TestValidationLocalLinksCLIAndMCP(t *testing.T) {
 		wantCardinality bool
 		wantTarget      string
 		skipLiveGraph   bool
+		parseFailure    string
 	}{
 		{
 			name: "existing navigation resources and reserved files",
@@ -120,13 +122,14 @@ func TestValidationLocalLinksCLIAndMCP(t *testing.T) {
 			skipLiveGraph: true,
 		},
 		{
-			name:        "selected malformed Markdown is still validated",
-			body:        "[Draft](./bad.md)\n\n" + source,
-			files:       map[string]string{"docs/bad.md": "---\ntype: [\n---\n"},
-			wantExit:    1,
-			wantCode:    "E2",
-			wantMessage: "invalid YAML frontmatter",
-			wantTarget:  "docs/anchor.md",
+			name:         "selected malformed Markdown is still validated",
+			body:         "[Draft](./bad.md)\n\n" + source,
+			files:        map[string]string{"docs/bad.md": "---\ntype: [\n---\n"},
+			wantExit:     1,
+			wantCode:     "E2",
+			wantMessage:  "invalid YAML frontmatter",
+			parseFailure: "docs/bad.md",
+			wantTarget:   "docs/anchor.md",
 		},
 		{
 			name:        "selected Markdown without type is still validated",
@@ -191,7 +194,16 @@ func TestValidationLocalLinksCLIAndMCP(t *testing.T) {
 			if tc.skipLiveGraph {
 				return
 			}
-			result := callTool(t, srv, "graph_relationships", map[string]any{"file_path": "docs/retry.md", "direction": "outgoing"})
+			args := map[string]any{"file_path": "docs/retry.md", "direction": "outgoing"}
+			result := callTool(t, srv, "graph_relationships", args)
+			if tc.parseFailure != "" {
+				if !result.IsError || !strings.Contains(getTextContent(t, result), tc.parseFailure) {
+					t.Fatalf("expected incomplete graph naming %s: %s", tc.parseFailure, getTextContent(t, result))
+				}
+				// Repair the parse failure without turning the draft into a concept.
+				graphCLIWrite(t, dir, tc.parseFailure, "# Plain draft\n")
+				result = callTool(t, srv, "graph_relationships", args)
+			}
 			if result.IsError {
 				t.Fatalf("graph_relationships failed: %s", getTextContent(t, result))
 			}

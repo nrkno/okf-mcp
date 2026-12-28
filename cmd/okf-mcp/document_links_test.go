@@ -187,3 +187,53 @@ func TestHeaderLinksInFilteredExportAndCLI(t *testing.T) {
 		t.Fatal("external target existence did not change the validation digest")
 	}
 }
+
+func TestMalformedSourceCannotHideIncomingLinks(t *testing.T) {
+	dir := referenceValidationFixture(t, "", "")
+	srv := newFixtureServer(t, dir, scanner.ScanOptions{})
+	defer srv.Close()
+	source, target := filepath.FromSlash("docs/source.md"), filepath.FromSlash("docs/target.md")
+	// Foreign Markdown without an OKF type can use relationships for other purposes.
+	graphCLIWrite(t, dir, "docs/foreign.md", "---\nrelationships: [foreign]\n---\n")
+	graphCLIWrite(t, dir, "docs/ordinary.md", "# About\n")
+	queries := []struct{ tool, direction string }{
+		{"graph_relationships", "incoming"},
+		{"graph_trace", "upstream"},
+	}
+	query := func(valid bool) {
+		t.Helper()
+		for _, q := range queries {
+			r := callTool(t, srv, q.tool, map[string]any{"file_path": target, "direction": q.direction})
+			if !valid {
+				message := getTextContent(t, r)
+				if !r.IsError || !strings.Contains(message, "source.md") || !strings.Contains(message, "validate_doc") {
+					t.Errorf("%s concealed malformed source: %s", q.tool, message)
+				}
+				continue
+			}
+			var result struct {
+				Incoming []struct{ Source string }
+				Steps    []struct{ Node string }
+			}
+			unmarshalText(t, r, &result)
+			if q.tool == "graph_relationships" && (len(result.Incoming) != 1 || result.Incoming[0].Source != source) {
+				t.Fatalf("%s lost source: %v", q.tool, result)
+			}
+			if q.tool == "graph_trace" && (len(result.Steps) != 1 || result.Steps[0].Node != source) {
+				t.Fatalf("%s lost source: %v", q.tool, result)
+			}
+		}
+	}
+	body := "[Body](/docs/target.md)\n"
+	graphCLIWrite(t, dir, "docs/source.md", referenceValidationDocument(body))
+	query(true)
+	for _, invalid := range []string{"relationships: [x]", "relationships: null", "relationships: {stories: ../bad.md}"} {
+		graphCLIWrite(t, dir, "docs/source.md", strings.Replace(referenceValidationDocument(body), "type: guide", "type: guide\n"+invalid, 1))
+		query(false)
+		if r := callTool(t, srv, "graph_concept", map[string]any{"file_path": target}); r.IsError {
+			t.Fatalf("ordinary navigation failed: %s", getTextContent(t, r))
+		}
+	}
+	graphCLIWrite(t, dir, "docs/source.md", referenceValidationDocument(body))
+	query(true) // Same server, no lingering error after a repair.
+}
