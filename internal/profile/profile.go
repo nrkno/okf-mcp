@@ -379,6 +379,15 @@ func (p *Profile) ClassifyHeading(heading string) (string, bool) {
 	return name, ok
 }
 
+// ClassifyKey matches a frontmatter key to an exact profile name. Heading
+// aliases belong to Markdown sections and do not type arbitrary metadata.
+func (p *Profile) ClassifyKey(key string) string {
+	if _, ok := p.relByName[key]; ok {
+		return key
+	}
+	return "untyped"
+}
+
 // InverseName returns the inverse relationship name for relName. If the
 // profile does not define an inverse, it returns the generic fallback
 // "referenced_by".

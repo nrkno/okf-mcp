@@ -3,7 +3,7 @@ type: API Reference
 title: MCP Tools Reference
 description: Complete reference for the fourteen MCP tools exposed by okf-mcp — list_tags, list_docs, get_doc, validate_doc, get_index, get_log, external_references, and the graph tools (graph_concept, graph_relationships, graph_trace, graph_search, graph_integrity, graph_coverage, graph_context) — including parameters, response shapes, scoring, multi-bundle behavior, and error codes.
 tags: [api, tools, list-tags, list-docs, get-doc, validate-doc, get-index, get-log, graph-concept, graph-relationships, graph-trace, graph-search, graph-integrity, graph-coverage, graph-context, external-references, mcp, scoring, match, multi-bundle, bundle, graph]
-timestamp: 2026-12-07T11:39:21Z
+timestamp: 2026-12-28T00:00:00Z
 external_refs:
   - relation: implemented_by
     path: cmd/okf-mcp/external_references.go
@@ -215,7 +215,7 @@ The shared report includes:
 | `findings` | array | Diagnostics with `code`, `severity`, optional location, `message` and `blocking` |
 | `invariant_matches` | array | Concepts selected by each invariant, including zero matches |
 
-Link findings include `file`, `target`, `heading` and optional `body_line`, a 1-based line within the Markdown body after frontmatter, including blank lines. This is separate from the existing document-validation `line` field. The CLI labels these locations as `body line N`. In all/graph reports, `untyped_references` appears in `checks_completed` with a loaded profile or `checks_skipped` when the optional profile is missing.
+The graph and all modes check external file presence and concept targets. Use `file_line` for the 1-based editor position and `relationship_key` for YAML declarations. Markdown link findings include `file`, `target`, `heading` and optional `body_line`, a 1-based line within the Markdown body after frontmatter, including blank lines. This is separate from the existing document-validation `line` field. The CLI labels these locations as `body line N`. In all/graph reports, `untyped_references` appears in `checks_completed` with a loaded profile or `checks_skipped` when the optional profile is missing.
 
 Document errors and warnings block doc/all validation; notifications remain informational. Required dangling, endpoint and invariant findings block graph/all validation regardless of severity. Dangling warnings block even without a profile. Untyped-reference warnings, orphan and supersession findings remain advisories. Untyped-reference and missing-profile warnings contribute to `summary.warnings` without alone causing a failed status or `isError`. Inspect `blocking`, `status` and skipped checks; severity counts alone do not determine success.
 
@@ -387,7 +387,7 @@ Each entry requires a `relation` in lower_snake_case starting with a letter and 
 
 All arguments are optional. Filters use exact, case-sensitive matches and combine with AND. An empty object requests every declaration. To find this document’s targets, call with `{"document":"docs/tools.md"}`. To find documents citing this test, use `{"path":"cmd/okf-mcp/external_references_test.go","symbol":"TestMCPExternalReferenceNavigation"}`.
 
-The structured result and its JSON text equivalent contain `references` and `input_sha256`. Each record has `document`, `relation`, `path` and the optional `symbol`. Results sort by those fields in that order. A successful lookup with no matches returns an empty array. The digest fingerprints the captured documentation and graph inputs. A failed capture returns a tool error.
+The structured result and its JSON text equivalent contain `references` and `input_sha256`. Each record has `document`, `relation`, `path` and the optional `symbol`. Results sort by those fields in that order. A supplied `document` must match a slash-separated indexed concept path exactly. Unknown, reserved and wrongly rooted sources return `concept not found` even with other filters. Discover paths with `get_index`. On Windows convert its separators to forward slashes for `external_references` and keep the native indexed path for graph tools. A known document with no matching declarations returns an empty array. Inverse target filters can also return zero matches. The digest fingerprints the captured documentation and graph inputs. A failed capture returns a tool error.
 
 A caller can fetch declarations once, batch-resolve their paths and symbols in a code index for the same checkout, and run the corresponding tests. A declaration records the author’s intent. Resolving the symbol supplies evidence of its existence, and a passing test supplies evidence about the assertions it exercised. These records make no contribution to concept edges or profile cardinality.
 
@@ -427,7 +427,9 @@ Returns metadata and edge counts for a single concept (indexed document) identif
 
 ## `graph_relationships`
 
-Return direct one-hop incoming/outgoing edges for a known concept. Use `graph_trace` for transitive traversal.
+Return direct Markdown and [frontmatter relationships](/docs/okf-standard.md#document-relationships) for a known concept. Use `graph_trace` for transitive traversal. Both tools require the exact indexed source path, even on an empty corpus. A known source with no matching links succeeds with empty arrays. Navigation can skip malformed documents, which can hide incoming links. Run complete validation on the same corpus before relying on absence.
+
+For either direction, `file_line` points into the authored source. A YAML link keeps the original `relationship_key`, an empty heading and `line: 0`. For example, a `stories` declaration on file line 8 appears in the target’s incoming list with the same key and file line. A profile without that name supplies the generic inverse `referenced_by`.
 
 ### Parameters
 
@@ -451,7 +453,9 @@ Each outgoing edge:
 | `target` | string | Relative path of the target concept |
 | `type` | string | Relationship type |
 | `heading` | string | Section heading where the link appeared |
-| `line` | int | 1-based line number in the source document body |
+| `line` | int | 1-based body line for Markdown, zero for YAML |
+| `file_line` | int | 1-based source file line including frontmatter |
+| `relationship_key` | string | Original YAML key when declared in frontmatter |
 
 Each incoming edge:
 
@@ -460,13 +464,16 @@ Each incoming edge:
 | `source` | string | Relative path of the source concept |
 | `type` | string | Relationship type (inverse of the original edge) |
 | `heading` | string | Section heading where the link appeared |
-| `line` | int | 1-based line number in the source document body |
+| `line` | int | 1-based body line for Markdown, zero for YAML |
+| `file_line` | int | 1-based source file line including frontmatter |
+| `relationship_key` | string | Original YAML key when declared in frontmatter |
 
 ### Error responses
 
 | Situation | Error message |
 |-----------|---------------|
 | `file_path` missing | `file_path is required` |
+| Unknown source | `concept not found: "<path>"` |
 | Invalid `direction` | `invalid direction "<value>": must be "outgoing", "incoming", or "both"` |
 
 ---
@@ -507,6 +514,7 @@ Each step:
 | Situation | Error message |
 |-----------|---------------|
 | `file_path` missing | `file_path is required` |
+| Unknown source | `concept not found: "<path>"` |
 | Invalid `direction` | `invalid direction "<value>": must be "upstream" or "downstream"` |
 
 ---
@@ -583,6 +591,8 @@ Each finding object:
 | `source` | string | Source file path (or concept path) |
 | `target` | string | Target file path, when applicable; the raw authored target for a dangling reference |
 | `heading` | string | Heading context, when applicable |
+| `file_line` | int | Optional 1-based source file line including frontmatter |
+| `relationship_key` | string | Original key for a YAML relationship |
 | `body_line` | int | Optional 1-based line within the source Markdown body after frontmatter, including blank lines |
 | `message` | string | Human-readable description |
 

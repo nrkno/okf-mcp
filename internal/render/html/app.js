@@ -252,14 +252,18 @@
       target.append(targets);
     }
     const records = data.edges.filter(e => e.source === n.file_path || e.target === n.file_path);
-    target.append(el("h3", "Authored relationships (" + records.length + ")"), el("p", "All incident records in the exported data, including repeated links. Lines refer to the Markdown body.", "hint"));
+    target.append(el("h3", "Authored relationships (" + records.length + ")"), el("p", "All incident records in the exported data, including repeated links.", "hint"));
     const list = el("ul", null, "record-list");
     for (const e of records) {
       const outgoing = e.source === n.file_path, other = outgoing ? e.target : e.source;
       const item = el("li", null, "record");
-      item.append(el("span", (outgoing ? "Outgoing → " : "Incoming ← ") + e.type, "direction"), button(other, () => selectConcept(other)), el("span", e.source + " · heading: " + (e.heading || "(none)") + " · body line " + e.line, "provenance")); list.append(item);
+      item.append(el("span", (outgoing ? "Outgoing → " : "Incoming ← ") + e.type, "direction"), button(other, () => selectConcept(other)), el("span", e.source + " · " + linkLocation(e), "provenance")); list.append(item);
     }
     if (!records.length) list.append(el("li", "No incident relationships in the exported data.", "hint")); target.append(list);
+  }
+  function linkLocation(link) {
+    if (link.relationship_key) return "relationships." + link.relationship_key + " · file line " + link.file_line;
+    return "heading: " + (link.heading || "(none)") + " · body line " + link.line;
   }
   function renderDangling() {
     $("dangling-count").textContent = String(projection.dangling.length); $("dangling").replaceChildren();
@@ -267,7 +271,7 @@
     const list = el("div", null, "record-list");
     for (const r of projection.dangling) {
       const item = el("div", null, "diagnostic");
-      item.append(button(r.source, () => selectConcept(r.source)), el("p", "→ " + r.target, "path"), el("span", "Heading: " + (r.heading || "(none)") + " · body line " + r.line, "hint")); list.append(item);
+      item.append(button(r.source, () => selectConcept(r.source)), el("p", "→ " + r.target, "path"), el("span", linkLocation(r), "hint")); list.append(item);
     }
     $("dangling").append(list);
   }

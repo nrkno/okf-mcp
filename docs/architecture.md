@@ -3,7 +3,7 @@ type: Architecture
 title: Architecture
 description: Internal structure of okf-mcp — packages, design invariants, the weighted scoring model used by get_doc, the multi-bundle support (--enable-hidden, bundle field, multi-log aggregation), and the graph projection and exports over OKF documents (--profile, relationship classification, link extraction, --render).
 tags: [architecture, scanner, parser, index, matcher, validator, logparser, graph, linkextract, profile, mcp, scoring, multi-bundle, hidden, projection, rendering]
-timestamp: 2026-12-07T11:39:21Z
+timestamp: 2026-12-28T00:00:00Z
 ---
 
 # Architecture
@@ -189,7 +189,7 @@ The thirty-one invariants are the correctness contracts the implementation uphol
 | I-25 | Under unrecognized headings, links to indexed concepts are `untyped` relationships. Links to other existing local regular files/directories are ordinary navigation and create no graph edges; missing local targets are dangling. |
 | I-26 | With no profile loaded, all relationships are `untyped`. Graph tools still function: navigation, search, trace, context all work with untyped edges. Integrity queries that depend on profile rules return empty results with a note that no profile is loaded. |
 | I-27 | All file paths in graph tool responses are relative to the scan root, consistent with I-1. |
-| I-28 | Graph tools handle zero-document and zero-edge corpora without panic. Empty graph returns empty results, not errors. |
+| I-28 | Discovery succeeds on an empty corpus. A query naming an unknown source returns a tool error even on an empty corpus. A known concept with no matching edges returns a successful empty result. |
 | I-29 | Every unresolvable link is recorded with: source file path, raw link target string, and the heading context under which it was found. |
 | I-30 | Every resolved Markdown path in the graph MUST remain inside the configured OKF scan root. Path traversal inputs such as `../../../../etc/passwd` MUST NOT escape the corpus root during link resolution, graph inspection, or any query operation. A link whose resolved path falls outside the scan root is silently dropped — not returned by the extractor, not recorded as a graph node, edge, or dangling reference. |
 | I-31 | No two relationship definitions in a loaded profile MAY share the same normalized heading alias. If two relationships claim the same alias, `profile.Load()` rejects the profile with a descriptive error naming the conflicting alias and the two relationship definitions involved. |
@@ -210,7 +210,7 @@ Tag filtering is applied before scoring: with `match=and` (the default) the doc 
 
 ## Graph projection
 
-`okf-mcp` builds a rebuildable directed graph over OKF documents. Nodes are indexed documents; edges are Markdown links classified by the heading under which they appear. The graph is constructed during `Index.Rebuild()` and swapped atomically with the doc slice.
+`okf-mcp` builds a rebuildable directed graph over OKF documents. Nodes are indexed documents. Each edge comes from a Markdown link or a frontmatter declaration. The graph is constructed during `Index.Rebuild()` and swapped atomically with the doc slice.
 
 ### Graph data model
 
@@ -221,7 +221,7 @@ Tag filtering is applied before scoring: with `match=and` (the default) the doc 
 | `Edge` (incoming) | `Source`, `Target`, `Type`, `Heading`, `Line`, `InverseOf` | Derived inverse edge: `Type` is `inverse(originalType)` and `InverseOf` points back to the original type (I-24). |
 | `DanglingRef` | `Source`, `Target`, `Heading`, `Line` | A link whose target does not resolve to an indexed document (I-23, I-29). |
 
-`Type` values come from profile heading classification. With no profile loaded, every edge is `"untyped"` (I-25, I-26). Profile-defined types include inverses: an outgoing `depends_on` edge produces an incoming `depended_on_by` edge.
+`Type` values come from profile heading classification or an exact canonical key under `relationships`. With no profile loaded, every edge is `"untyped"` (I-25, I-26). Profile-defined types include inverses: an outgoing `depends_on` edge produces an incoming `depended_on_by` edge.
 
 ### Link extraction and classification
 
@@ -237,6 +237,8 @@ Tag filtering is applied before scoring: with `match=and` (the default) the doc 
 2. Look up the normalized heading in the loaded profile's `heading_aliases`.
 3. If found, use the relationship's canonical `name` as the edge type.
 4. If not found (or no profile loaded), use `"untyped"` (I-25).
+
+The parser also records [frontmatter paths](/docs/okf-standard.md#document-relationships) and the physical source line for each declaration. Graph construction resolves these paths from the scan root, before processing body links. Both directions share the original key and source line. Missing concepts become dangling references even when a file exists there. For a Markdown link the parser’s header length converts the body line to the file line.
 
 ### Determinism and purity
 
@@ -256,7 +258,7 @@ An invalid explicit `--profile` path causes the server to exit with code 2. An i
 
 ### External references
 
-The parser reads optional `external_refs` from document frontmatter. The graph collects these declarations separately from profile-classified Markdown edges. Its sorted records use repository-relative source and target paths. The `external_references` MCP tool uses the same strict, fresh capture as the renderer so malformed input produces an error before any references are returned. It can check the expected scan root before a caller joins results with a code index.
+The parser reads optional `external_refs` from document frontmatter. The graph collects these declarations separately from concept edges. Complete and graph validation capture and recheck target file metadata in the resource snapshot. Successful file checks leave symbol resolution to the code index. Its sorted records use repository-relative source and target paths. The `external_references` MCP tool uses the same strict, fresh capture as the renderer so malformed input produces an error before any references are returned. It can check the expected scan root before a caller joins results with a code index.
 
 ## `WithInstructions` auto-registration
 

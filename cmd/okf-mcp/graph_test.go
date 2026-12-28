@@ -660,11 +660,11 @@ func TestGraphIntegrity_AllChecks(t *testing.T) {
 		checks[check]++
 	}
 	wantChecks := map[string]int{
-		"dangling":             1,
-		"orphans":              1,
-		"profile_violations":   1,
+		"dangling":              1,
+		"orphans":               1,
+		"profile_violations":    1,
 		"cardinality_violation": 2,
-		"superseded_deps":      1,
+		"superseded_deps":       1,
 	}
 	for check, want := range wantChecks {
 		if got := checks[check]; got != want {
@@ -850,8 +850,8 @@ func TestGraphContext_Truncated(t *testing.T) {
 
 	var payload map[string]any
 	unmarshalText(t, callTool(t, srv, "graph_context", map[string]any{
-		"file_path":  "center.md",
-		"depth":      float64(1),
+		"file_path":   "center.md",
+		"depth":       float64(1),
 		"max_results": float64(2),
 	}), &payload)
 
@@ -985,24 +985,15 @@ func TestGraph_ZeroDocStartup(t *testing.T) {
 		t.Errorf("graph_concept on empty index should error")
 	}
 
-	// graph_relationships
-	var rels map[string]any
-	unmarshalText(t, callTool(t, srv, "graph_relationships", map[string]any{
-		"file_path": "x.md",
-		"direction": "both",
-	}), &rels)
-	if len(anySlice(rels["outgoing"])) != 0 || len(anySlice(rels["incoming"])) != 0 {
-		t.Errorf("graph_relationships on empty index should return empty arrays")
-	}
-
-	// graph_trace
-	var trace map[string]any
-	unmarshalText(t, callTool(t, srv, "graph_trace", map[string]any{
-		"file_path": "x.md",
-		"direction": "downstream",
-	}), &trace)
-	if len(anySlice(trace["steps"])) != 0 {
-		t.Errorf("graph_trace on empty index should return empty steps")
+	// An empty corpus supports discovery, but no source path can resolve.
+	for _, tool := range []string{"graph_relationships", "graph_trace"} {
+		args := map[string]any{"file_path": "x.md"}
+		if tool == "graph_trace" {
+			args["direction"] = "downstream"
+		}
+		if r := callTool(t, srv, tool, args); !r.IsError || !strings.Contains(getTextContent(t, r), "concept not found") {
+			t.Errorf("%s should identify an unknown source", tool)
+		}
 	}
 
 	// graph_search

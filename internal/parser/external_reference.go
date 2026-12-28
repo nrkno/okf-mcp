@@ -14,6 +14,7 @@ import (
 // Document is assigned from the indexed source path, never from authored input.
 type ExternalReference struct {
 	Document string `json:"document"`
+	FileLine int    `json:"-"` // first line of this declaration, for validation only
 	Relation string `json:"relation"`
 	Path     string `json:"path"`
 	Symbol   string `json:"symbol,omitempty"`
@@ -39,6 +40,8 @@ func parseExternalReferences(field *yaml.Node) ([]ExternalReference, error) {
 			return nil, fmt.Errorf("external_refs[%d]: duplicate declaration", i)
 		}
 		seen[ref] = true
+		// Exclude source positions from duplicate detection.
+		ref.FileLine = item.Line + 1
 		refs = append(refs, ref)
 	}
 	return refs, nil

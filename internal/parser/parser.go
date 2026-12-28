@@ -11,12 +11,14 @@ import (
 
 // Doc holds the indexed metadata for a single markdown file.
 type Doc struct {
-	Title        string
-	Description  string
-	Type         string
-	Tags         []string
-	ExternalRefs []ExternalReference
-	FilePath     string // set from the path argument, not from frontmatter
+	Title         string
+	Description   string
+	Type          string
+	Tags          []string
+	ExternalRefs  []ExternalReference
+	Relationships []Relationship
+	HeaderLines   int    // number of physical lines before the first body line
+	FilePath      string // set from the path argument, not from frontmatter
 	// BodyOffset is the byte offset of the first character after the closing
 	// "---\n" delimiter in the raw file bytes — i.e. where the markdown body
 	// starts. Slicing fileContent[doc.BodyOffset:] yields the body only.
@@ -35,11 +37,12 @@ type FrontmatterInfo struct {
 
 // frontmatter is the YAML structure we unmarshal into.
 type frontmatter struct {
-	Title        string    `yaml:"title"`
-	Description  string    `yaml:"description"`
-	Type         string    `yaml:"type"`
-	Tags         []string  `yaml:"tags"`
-	ExternalRefs yaml.Node `yaml:"external_refs"`
+	Title         string    `yaml:"title"`
+	Description   string    `yaml:"description"`
+	Type          string    `yaml:"type"`
+	Tags          []string  `yaml:"tags"`
+	ExternalRefs  yaml.Node `yaml:"external_refs"`
+	Relationships yaml.Node `yaml:"relationships"`
 }
 
 // DetectFrontmatter checks if content starts with "---\n" and has a closing
@@ -104,6 +107,7 @@ func ParseContent(path string, data []byte) (Doc, bool, error) {
 	}
 	doc.FilePath = path
 	doc.BodyOffset = fmInfo.BodyOffset
+	doc.HeaderLines = strings.Count(content[:doc.BodyOffset], "\n")
 
 	if doc.Title == "" {
 		fmt.Fprintf(os.Stderr, "okf-mcp: WARN: %q: missing title\n", path)
@@ -130,12 +134,17 @@ func (fm *frontmatter) document() (Doc, error) {
 	if err != nil {
 		return Doc{}, err
 	}
+	links, err := parseRelationships(&fm.Relationships)
+	if err != nil {
+		return Doc{}, err
+	}
 	return Doc{
-		Title:        fm.Title,
-		Description:  fm.Description,
-		Type:         fm.Type,
-		Tags:         fm.Tags,
-		ExternalRefs: refs,
+		Relationships: links,
+		Title:         fm.Title,
+		Description:   fm.Description,
+		Type:          fm.Type,
+		Tags:          fm.Tags,
+		ExternalRefs:  refs,
 	}, nil
 }
 

@@ -499,7 +499,7 @@ func writeViewDiagnostics(ctx context.Context, out *strings.Builder, d document,
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		fmt.Fprintf(out, "%sdangling source=%s target=%s heading=%s body_line=%d\n", prefix, commentQuote(ref.Source), commentQuote(ref.Target), commentQuote(ref.Heading), ref.Line)
+		fmt.Fprintf(out, "%sdangling source=%s target=%s %s\n", prefix, commentQuote(ref.Source), commentQuote(ref.Target), ref.commentLocation())
 	}
 	for _, group := range []struct {
 		name  string

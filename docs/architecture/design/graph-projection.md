@@ -3,7 +3,7 @@ type: Architecture
 title: Graph Projection Design
 description: Rebuildable directed-graph projection over OKF documents — package structure, data models, link extraction, profile schema, MCP tools, and integrity/coverage queries.
 tags: [architecture, graph, projection, relationships, dependencies, profiles, mcp-tools, design]
-timestamp: 2026-08-31T12:00:00Z
+timestamp: 2026-12-28T00:00:00Z
 ---
 
 **Status:** updated
@@ -25,7 +25,7 @@ This design adds a rebuildable graph projection: a directed graph derived entire
 | Preserve all 19 existing invariants (I-1 through I-19) | AGENTS.md §3 | Graph tools use relative paths, live-read from disk, handle zero-doc startup, etc. |
 | Domain-neutral core | Acceptance criteria ("not Agentic OS-specific") | Relationship vocabulary defined by profiles, never hard-coded |
 | No graph mutation API | "Not this" (not auto-modifying OKF documents in v1) | Graph is read-only projection; all changes flow through OKF source edits |
-| No proprietary graph serialization in OKF frontmatter | "Not this" | Relationship typing derived from Markdown heading context, not embedded in YAML |
+| No proprietary graph serialization in OKF frontmatter | "Not this" | Optional YAML links reuse profile names without persisting a derived graph |
 | OKF documents remain canonical source of truth | Core acceptance criterion | Graph is derived, never authoritative; rebuilding from same corpus yields same graph |
 
 ## Invariants & guarantees
@@ -114,13 +114,13 @@ The following invariants extend the existing I-1 through I-19. Each new invarian
 
 ### I-28 — Zero-state safety (I-7 extended)
 
-**Guarantee:** Graph tools handle zero-document and zero-edge corpora without panic. Empty graph returns empty results, not errors.
+**Guarantee:** Discovery succeeds on an empty corpus. A query naming an unknown source returns a tool error even on an empty corpus. A known concept with no matching edges returns a successful empty result.
 
 **Precondition:** Server started in an empty directory.
 
 **Component:** All graph tool handlers.
 
-**Falsification test:** Start server in empty dir, call every graph tool → returns empty arrays, not panics.
+**Falsification test:** Start with no concepts and confirm empty search results. Query a named source and expect `concept not found`. Add that concept without edges and repeat to obtain an empty success.
 
 ### I-29 — Dangling reference completeness
 
@@ -729,7 +729,9 @@ Look up a single concept (document) by its file path and return its graph-level 
 
 ### `graph_relationships`
 
-Get relationships for a concept, filtered by direction and optional type.
+Get relationships for an indexed concept, filtered by direction and optional type. A missing source returns a tool error. Both directions retain the authored [relationship key and physical line](/docs/tools.md#graph_relationships). The original body-relative `line` is zero for YAML links.
+
+**Qualification.** Declare a scenario’s story in `relationships.stories`. Query the scenario and then the story. Both must identify the same occurrence. Replace the path with an existing asset and require a blocking dangling finding. Restore the story, delete an externally referenced file and require `missing_external_target` in complete and graph validation. Document-only checks still accept the well-formed declaration. These cases run in `cmd/okf-mcp/document_links_test.go`.
 
 **Parameters:**
 
@@ -1117,10 +1119,10 @@ The inverse name is looked up from the profile: `profile.InverseName(T)`. If the
 
 | Input shape | `graph_concept` | `graph_relationships` | `graph_trace` | `graph_search` | `graph_integrity` | `graph_coverage` | `graph_context` |
 |---|---|---|---|---|---|---|---|
-| Empty corpus | empty response | empty response | empty response | empty array | 0 findings | 0 sources | not found |
+| Empty corpus | not found | not found | not found | empty array | 0 findings | 0 sources | not found |
 | Single doc, no links | found, 0 edges | empty arrays | empty steps | found | 1 orphan | N/A (no type match) | center only |
 | Doc with valid links | found, N edges | classified edges | BFS traversal | found with counts | 0 findings (if all resolve) | per type pair | center + neighbors |
-| Doc with dangling links | found | outgoing includes target | BFS skips dangling | found | dangling finding | not affected | center + resolved neighbors |
+| Doc with dangling links | found | unresolved edges omitted | BFS skips dangling | found | dangling finding | not affected | center + resolved neighbors |
 | No profile loaded | found | all untyped | untyped traversal | found | no profile violations | uses OKF `type` field | untyped neighbors |
 | Profile with invariants | found | classified + typed | typed traversal | found | invariant violations checked | uses profile types | typed neighbors |
 | Circular references | found | edges both ways | BFS stops at visited | found | not flagged (cycles are valid) | BFS terminates | both directions |
@@ -1159,7 +1161,7 @@ The graph projection and profile system constitute a **knowledge-integrity trust
 
 1. **Corpus authenticity.** The graph projection faithfully represents the files on disk. It does not verify that those files were authored by trusted parties or that their content is correct.
 2. **Relationship truth.** A `depends_on` edge means "document A contains a link under a 'Dependencies' heading pointing to document B." It does not mean document A genuinely depends on document B in any semantic sense. Relationship classification is structural (heading-based), not semantic.
-3. **Completeness.** The graph contains only relationships expressed as Markdown links. Implicit relationships (two documents discussing the same topic without linking) are invisible.
+3. **Completeness.** The graph projects explicit Markdown links and frontmatter relationships. Implicit relationships (two documents discussing the same topic without linking) are invisible.
 4. **Profile correctness.** A profile defines vocabulary, not truth. A profile that maps "Notes" to `implements` will produce `implements` edges for every link under a "Notes" heading. The system cannot detect that this mapping is wrong — only that it is unambiguous (I-31).
 
 ### Infrastructure security
@@ -1190,8 +1192,8 @@ The graph projection and profile system constitute a **knowledge-integrity trust
 |---|---|
 | Not a replacement for OKF | Graph is derived projection; OKF docs are canonical source |
 | Not a second knowledge store | No mutation API; graph is read-only |
-| Not embedding serialization in frontmatter | Relationship typing from heading context, not YAML fields |
-| Not requiring parent/child fields | Links in body are the relationship source, not frontmatter |
+| Not embedding serialization in frontmatter | Heading aliases and canonical YAML keys map to the same profile types |
+| Not requiring parent/child fields | Markdown links remain sufficient without YAML relationships |
 | Not storing redundant forward/inverse | InEdges derived during Build from OutEdges, not separately authored |
 | Not rewriting docs into graph format | OKF Markdown remains the format; graph is projection only |
 | Not assuming all links have same semantics | Section-heading classification differentiates link types |
@@ -1328,7 +1330,7 @@ Each invariant (I-20 through I-29) maps to at least one test:
 | I-25 (untyped preservation) | Link under unknown heading → edge with type "untyped" |
 | I-26 (profile-optional) | Run without profile → all untyped, tools work |
 | I-27 (path consistency) | All graph responses have relative paths |
-| I-28 (zero-state safety) | Empty corpus → empty results, no panic |
+| I-28 (zero-state safety) | Empty discovery succeeds, unknown sources fail, known isolated sources have no edges |
 | I-29 (dangling completeness) | DanglingRef has source, raw target, heading, line |
 | I-30 (corpus-root containment) | Link with `../../../../` escaping corpus root → silently dropped, not in graph |
 | I-31 (alias uniqueness) | Profile with duplicate heading aliases → `Load()` returns error |
