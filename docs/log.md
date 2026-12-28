@@ -3,10 +3,14 @@ type: Log
 title: Documentation Change Log
 description: Chronological record of changes to the docs/ bundle for plattform-okf-mcp.
 tags: [changelog, log, okf, multi-bundle]
-timestamp: 2026-12-16T10:44:59Z
+timestamp: 2026-12-28T00:00:00Z
 ---
 
 # Directory Update Log
+
+## 2026-12-28
+
+**Update** — [Graph queries](/docs/tools.md#graph_relationships) distinguish an unknown source from an isolated concept and report parse failures that could hide links. [Frontmatter relationships](/docs/okf-standard.md#document-relationships) appear in both directions and [exports](/docs/graph-rendering.md) identify their source lines. [Validation](/docs/ci-validation.md) checks concept targets and external files. The [projection design](/docs/architecture/design/graph-projection.md#graph_relationships) records the qualification cases.
 
 ## 2026-12-16
 

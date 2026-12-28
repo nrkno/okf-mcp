@@ -15,6 +15,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/nrkno/plattform-okf-mcp/internal/graph"
 	"github.com/nrkno/plattform-okf-mcp/internal/index"
 	"github.com/nrkno/plattform-okf-mcp/internal/profile"
 	"github.com/nrkno/plattform-okf-mcp/internal/scanner"
@@ -48,6 +49,7 @@ type Options struct {
 // Finding is an actionable diagnostic. Blocking is independent of the label:
 // all required graph findings block, including notification-level invariants.
 type Finding struct {
+	graph.LinkOrigin
 	Code     string `json:"code"`
 	Severity string `json:"severity"`
 	File     string `json:"file,omitempty"`
@@ -186,7 +188,7 @@ func (r *Report) markIncompleteChecks() {
 		return
 	}
 	if r.Mode == All || r.Mode == Graph {
-		checks = append(checks, "inventory", "dangling", "profile_violations",
+		checks = append(checks, "inventory", "external_targets", "dangling", "profile_violations",
 			"invariants", "orphans", "superseded_deps", "untyped_references")
 	}
 	checks = append(checks, "unchanged_inputs")
@@ -419,13 +421,31 @@ func Run(ctx context.Context, opts Options) (r Report) {
 			r.fail(fmt.Errorf("build captured index: %w", err))
 			return r
 		}
-		r.InputSHA256 = digest(profileInput.data, files, contents, resources.entries, ignore.Digest())
 		if err := checkInventory(files, docPaths, idx); err != nil {
 			r.fail(err)
 			return r
 		}
 		r.ChecksCompleted = append(r.ChecksCompleted, "inventory")
 		g := idx.Graph()
+		for _, ref := range g.ExternalRefs {
+			if err := ctx.Err(); err != nil {
+				r.fail(err)
+				return r
+			}
+			target := filepath.FromSlash(ref.Path)
+			info, err := resources.inspect(target)
+			if err != nil {
+				r.fail(fmt.Errorf("inspect external_refs target %q from %s: %w", ref.Path, ref.Document, err))
+				return r
+			}
+			if info == nil || !info.Mode().IsRegular() {
+				r.add(Finding{Code: "missing_external_target", Severity: "error", File: ref.Document, Target: ref.Path,
+					LinkOrigin: graph.LinkOrigin{FileLine: ref.FileLine},
+					Message:    "external_refs requires an existing regular file in the repository", Blocking: true})
+			}
+		}
+		r.InputSHA256 = digest(profileInput.data, files, contents, resources.entries, ignore.Digest())
+		r.ChecksCompleted = append(r.ChecksCompleted, "external_targets")
 		if prof != nil {
 			for _, inv := range prof.Invariants {
 				if err := ctx.Err(); err != nil {
@@ -453,11 +473,11 @@ func Run(ctx context.Context, opts Options) (r Report) {
 		for _, f := range integrity.Findings {
 			switch f.Check {
 			case "dangling", "profile_violations", "cardinality_violation":
-				r.add(Finding{Code: f.Check, Severity: f.Severity, File: f.Source, BodyLine: f.BodyLine, Target: f.Target, Heading: f.Heading, Message: f.Message, Blocking: true})
+				r.add(Finding{Code: f.Check, Severity: f.Severity, File: f.Source, BodyLine: f.BodyLine, LinkOrigin: f.LinkOrigin, Target: f.Target, Heading: f.Heading, Message: f.Message, Blocking: true})
 			case "orphans", "superseded_deps", "untyped_references":
 				// Preserve these analyses as advisories: the profile does not
 				// prohibit isolated concepts, historical links or ordinary navigation.
-				r.add(Finding{Code: f.Check, Severity: f.Severity, File: f.Source, BodyLine: f.BodyLine, Target: f.Target, Heading: f.Heading, Message: f.Message})
+				r.add(Finding{Code: f.Check, Severity: f.Severity, File: f.Source, BodyLine: f.BodyLine, LinkOrigin: f.LinkOrigin, Target: f.Target, Heading: f.Heading, Message: f.Message})
 			default:
 				r.fail(fmt.Errorf("unsupported graph finding %q", f.Check))
 				return r
@@ -737,7 +757,7 @@ func digest(profileData []byte, files []string, contents map[string][]byte, reso
 		_, _ = fmt.Fprintf(h, "%s\x00%x\x00", filepath.ToSlash(path), sha256.Sum256(contents[path]))
 	}
 	for _, path := range resourcePaths(resources) {
-		// The graph uses only existence and kind for ordinary navigation.
+		// Navigation and external file checks use only existence and kind.
 		// Resource content is not read or represented as a concept. Keep the
 		// fingerprint portable across checkouts by excluding inode/time data.
 		kind := "missing"

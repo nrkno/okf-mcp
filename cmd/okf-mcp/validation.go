@@ -125,6 +125,12 @@ func writeValidationReport(report checker.Report, format string, stdout, stderr 
 			policy = "blocking"
 		}
 		fmt.Fprint(&out, f.File)
+		if f.FileLine > 0 {
+			fmt.Fprintf(&out, " (file line %d)", f.FileLine)
+		}
+		if f.RelationshipKey != "" {
+			fmt.Fprintf(&out, " (relationships.%s)", f.RelationshipKey)
+		}
 		if f.BodyLine > 0 {
 			fmt.Fprintf(&out, " (body line %d)", f.BodyLine)
 		}

@@ -480,7 +480,9 @@ See [`docs/tools.md`](docs/tools.md) for the full parameter and response referen
 
 ## Code and test references
 
-Declare a source file or test in a document’s optional `external_refs` frontmatter. Query `external_references` by document to find its targets or by target path and symbol to find the documents that depend on it. A code index can resolve the declarations against the current checkout. A test runner can supply execution evidence for the behavior described in the document. The [MCP tools reference](docs/tools.md#external_references) includes the schema and working queries.
+Use Markdown links or [frontmatter relationships](docs/okf-standard.md#document-relationships) to connect concepts. Use the exact indexed source path for relationship, trace and external reference queries. An unknown source returns a tool error. If a document fails parsing, relationship and trace queries identify the file. Use `validate_doc` with `type: graph` to diagnose it. For editor navigation use `file_line`.
+
+Declare a source file or test in a document’s optional `external_refs` frontmatter. Query `external_references` by document to find its targets or by target path and symbol to find the documents that depend on it. Complete and graph validation check that the file exists. A code index can resolve the symbol against the current checkout. A test runner can supply execution evidence for the behavior described in the document. The [MCP tools reference](docs/tools.md#external_references) includes the schema and working queries.
 
 ## Profile
 

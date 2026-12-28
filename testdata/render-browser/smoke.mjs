@@ -84,10 +84,11 @@ async function makeCorpus() {
   for (let i = 0; i < 105; i++) {
     const title = i === 0 ? hostile : `Concept ${String(i).padStart(3, "0")}`;
     const externalRefs = i === 0 ? 'external_refs:\n  - {relation: verified_by, path: tests/check.py, symbol: "review<case>"}\n' : "";
-    let body = `---\ntype: ${types[Math.floor(i / 15)]}\ntitle: ${JSON.stringify(title)}\ndescription: ${JSON.stringify(i === 0 ? description : "Dense browser acceptance fixture")}\ntags: [documentation, example]\n${externalRefs}---\n# Concept\n\n## Depends on\n\n`;
+    const headerLinks = i === 0 ? `relationships:\n  depends-on: [${pathFor(1)}, docs/missing-0.md]\n` : "";
+    let body = `---\ntype: ${types[Math.floor(i / 15)]}\ntitle: ${JSON.stringify(title)}\ndescription: ${JSON.stringify(i === 0 ? description : "Dense browser acceptance fixture")}\ntags: [documentation, example]\n${externalRefs}${headerLinks}---\n# Concept\n\n## Depends on\n\n`;
     for (let j = 1; j <= 2; j++) body += `[Dependency](/${pathFor((i + j) % 105)})\n`;
-    if (i < 47) body += `[Repeated occurrence](/${pathFor((i + 1) % 105)})\n`;
-    if (i < 8) body += `[Missing](/docs/missing-${i}.md)\n`;
+    if (i > 0 && i < 47) body += `[Repeated occurrence](/${pathFor((i + 1) % 105)})\n`;
+    if (i > 0 && i < 8) body += `[Missing](/docs/missing-${i}.md)\n`;
     body += "\n## Satisfies\n\n";
     for (let j = 3; j <= 4; j++) body += `[Trace](/${pathFor((i + j) % 105)})\n`;
     body += "\n## Navigation\n\n";
@@ -126,6 +127,7 @@ try {
   assert.equal(await page.locator("#nodes .graph-node").count(), 7);
   assert.equal(await page.locator("#concepts .concept-button").count(), 105);
   assert.equal(await page.locator("#dangling-count").textContent(), "8");
+  assert.match(await page.locator("#dangling").textContent(), /relationships\.depends-on · file line 9/);
   const typeColors = await page.locator("#nodes .node-band").evaluateAll(bands => bands.map(band => ({
     actual: getComputedStyle(band).fill,
     expected: OKFGraph.color(band.parentElement.dataset.key),
@@ -218,6 +220,7 @@ try {
   assert.equal(await page.locator("#details .detail-title").textContent(), hostile);
   assert.match(await page.locator("#details .description").textContent(), /<img src=/);
   assert.match(await page.locator("#details .description").textContent(), /\\u202e/);
+  assert.match(await page.locator("#details").textContent(), /relationships\.depends-on · file line 9/);
   assert.equal(await page.locator("#details .record code").textContent(), "review<case>");
   assert.match(await page.locator("#details .record").filter({hasText: "tests/check.py"}).textContent(), /verified_by/);
   assert.equal(await page.locator("img, a[href], iframe").count(), 0);

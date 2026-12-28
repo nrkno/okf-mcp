@@ -9,8 +9,8 @@ import (
 	"github.com/nrkno/plattform-okf-mcp/internal/scanner"
 )
 
-// resourceSnapshot captures only the metadata used to distinguish an ordinary
-// local navigation link from a dangling one. A cached nil records absence.
+// resourceSnapshot captures metadata for local navigation and declared
+// external files. A cached nil records absence.
 // These files are not concept nodes and cannot satisfy profile invariants.
 type resourceSnapshot struct {
 	root    string
@@ -18,16 +18,21 @@ type resourceSnapshot struct {
 }
 
 func (s *resourceSnapshot) lookup(target string) (bool, error) {
+	info, err := s.inspect(target)
+	return info != nil, err
+}
+
+func (s *resourceSnapshot) inspect(target string) (fs.FileInfo, error) {
 	info, captured := s.entries[target]
 	if !captured {
 		var err error
 		info, err = scanner.InspectResource(s.root, target)
 		if err != nil {
-			return false, err
+			return nil, err
 		}
 		s.entries[target] = info
 	}
-	return info != nil, nil
+	return info, nil
 }
 
 func (s *resourceSnapshot) unchanged(ctx context.Context) error {

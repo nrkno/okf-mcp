@@ -3,7 +3,7 @@ type: Playbook
 title: Documentation Graph Rendering
 description: Explore documentation graphs with selectable views, filters and an offline HTML explorer, or export Mermaid, plain text, Graphviz DOT and versioned JSON with explicit provenance and omissions.
 tags: [graph, rendering, mermaid, graphviz, html, cli, export, documentation]
-timestamp: 2026-12-07T11:39:21Z
+timestamp: 2026-12-28T00:00:00Z
 ---
 
 # Documentation Graph Rendering
@@ -94,7 +94,7 @@ okf-mcp --render --path docs --render-format html > okf-graph.html
 
 The initial overview aggregates concepts by type, unless the CLI selected another view. Search matches literal text across titles, paths, descriptions, tags, types and bundles, narrowing both the graph and concept list. Type and relationship checkboxes can select all, none or individual values. The semantic view is unavailable when no profile was loaded.
 
-Select a group to see its member concepts, then use **Show these concepts** to inspect that group in detail. **Clear group** removes that restriction. Select a concept to read its metadata and every incident authored relationship embedded in the file, with source heading and body line. Those details intentionally include records hidden by current display filters, and each record retains its original direction. A selected group stays selected while filters change its membership or position; removing that group or changing views clears its selection. Relationship highlights always follow the current selection.
+Select a group to see its member concepts, then use **Show these concepts** to inspect that group in detail. **Clear group** removes that restriction. Select a concept to read its metadata and every incident authored relationship embedded in the file, with its source heading and body line or its YAML key and file line. Those details intentionally include records hidden by current display filters, and each record retains its original direction. A selected group stays selected while filters change its membership or position; removing that group or changing views clears its selection. Relationship highlights always follow the current selection.
 
 **Focus here** opens the selected concept's neighborhood, clears the search and group restriction, restores all embedded concept types, and retains relationship filters. It starts at a depth of at least `1`; the depth control also permits `0`, and **Expand one hop** increases it up to `20`. Pan by dragging the canvas, zoom by scrolling or using the buttons, and use **Fit graph** to bring the current layout into view. **Reset view** restores the CLI's initial view, focus and depth over all embedded records. The concept list and details remain readable without enlarging the diagram's labels. Activating a concept with the keyboard keeps focus on its list button, so Tab continues to the next concept. Following a link in the details panel moves focus to the new inspection action; group drill-down moves it to the resulting concept list.
 
@@ -155,9 +155,9 @@ The existing link extractor strips query/fragment suffixes from file links and d
 | `profile_path` | Selected or automatically discovered profile path, relative to the working directory when possible; also present when the optional profile is absent |
 | `input_sha256` | Fingerprint of the full captured scope's profile/optional ignore policy/Markdown bytes and observed resource path/existence/kind states, before display filtering |
 | `nodes` | Included indexed concepts, sorted by `file_path`; never synthetic aggregate groups |
-| `edges` | Included authored forward relationships, sorted by source, target, type, heading and line; duplicate occurrences retain provenance |
+| `edges` | Included authored forward relationships, sorted by source, target, type, heading and line, then YAML key and file line. Each record retains its source location in `file_line`. YAML declarations also include `relationship_key` and use zero for the body `line` |
 | `external_refs` | Optional declarations from included concepts, sorted by document, relation, path and symbol. Both JSON schemas omit the field when no declarations are included. |
-| `dangling` | Unresolved references, sorted by source, raw target, heading and line |
+| `dangling` | Unresolved references, sorted by source, raw target, heading and line, then YAML key and file line. Locations follow the same rules as edges |
 | `unindexed_files` | Sorted non-reserved Markdown paths omitted by the parser gate |
 | `reserved_files` | Sorted selected `index.md` and `log.md` paths |
 | `excluded_directories` | Optional sorted root-relative dependency/custom directory entries pruned before scanning |

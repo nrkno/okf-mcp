@@ -15,8 +15,8 @@ external_refs:
   - {relation: implemented_by, path: "src/example file.go"}
 `)
 	want := []ExternalReference{
-		{Relation: "verified_by", Path: "tests/check.py", Symbol: "Suite.test_method"},
-		{Relation: "implemented_by", Path: "src/example file.go"},
+		{Relation: "verified_by", Path: "tests/check.py", Symbol: "Suite.test_method", FileLine: 5},
+		{Relation: "implemented_by", Path: "src/example file.go", FileLine: 6},
 	}
 	if err != nil || !slices.Equal(got.ExternalRefs, want) {
 		t.Fatalf("external_refs=%+v, err=%v", got.ExternalRefs, err)

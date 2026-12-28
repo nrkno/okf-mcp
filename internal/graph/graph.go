@@ -31,8 +31,16 @@ type Node struct {
 	Bundle      string   // from index bundle resolution (I-17)
 }
 
+// LinkOrigin keeps editor coordinates separate from body-relative positions.
+// A nonempty RelationshipKey identifies YAML frontmatter.
+type LinkOrigin struct {
+	FileLine        int    `json:"file_line,omitempty"`
+	RelationshipKey string `json:"relationship_key,omitempty"`
+}
+
 // Edge is a directed relationship between two nodes.
 type Edge struct {
+	LinkOrigin
 	Source    string // relative file path of source document
 	Target    string // relative file path of target document
 	Type      string // relationship type (from profile classification or "untyped")
@@ -44,6 +52,7 @@ type Edge struct {
 // DanglingRef records a semantic relationship without an indexed target or an
 // ordinary local link without an existing concept/resource target.
 type DanglingRef struct {
+	LinkOrigin
 	Source  string // relative file path of document containing the link
 	Target  string // raw link target string (unresolved)
 	Heading string // section heading context
@@ -77,6 +86,7 @@ type TraceStep struct {
 
 // IntegrityFinding is one structural finding reported by Graph.Integrity.
 type IntegrityFinding struct {
+	LinkOrigin
 	Check    string
 	Severity string
 	Source   string
@@ -269,6 +279,19 @@ func buildGraph(ctx context.Context, docs []parser.Doc, dir string, prof *profil
 		absPath := filepath.Join(dir, doc.FilePath)
 		body := bodyForDoc(doc)
 
+		for _, link := range doc.Relationships {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+			origin := LinkOrigin{FileLine: link.FileLine, RelationshipKey: link.Key}
+			target := filepath.FromSlash(link.Target)
+			if g.Nodes[target] == nil {
+				g.Dangling = append(g.Dangling, DanglingRef{Source: doc.FilePath, Target: link.Target, LinkOrigin: origin})
+				continue
+			}
+			g.connect(Edge{Source: doc.FilePath, Target: target, Type: prof.ClassifyKey(link.Key), LinkOrigin: origin})
+		}
+
 		docDir := filepath.Dir(absPath)
 		links := linkextract.Extract(body, docDir, dir)
 		if err := ctx.Err(); err != nil {
@@ -284,25 +307,13 @@ func buildGraph(ctx context.Context, docs []parser.Doc, dir string, prof *profil
 				relType = "untyped"
 			}
 
-			if targetNode, exists := g.Nodes[link.Target]; exists {
-				out := Edge{
-					Source:  doc.FilePath,
-					Target:  targetNode.FilePath,
-					Type:    relType,
-					Heading: link.Heading,
-					Line:    link.Line,
-				}
-				in := Edge{
-					Source:    doc.FilePath,
-					Target:    targetNode.FilePath,
-					Type:      prof.InverseName(relType),
-					Heading:   link.Heading,
-					InverseOf: relType,
-					Line:      link.Line,
-				}
-				// Out edge is stored keyed by its actual source; in edge by actual target.
-				g.OutEdges[doc.FilePath] = append(g.OutEdges[doc.FilePath], out)
-				g.InEdges[targetNode.FilePath] = append(g.InEdges[targetNode.FilePath], in)
+			origin := LinkOrigin{}
+			if link.Line > 0 {
+				origin.FileLine = doc.HeaderLines + link.Line
+			}
+			if _, exists := g.Nodes[link.Target]; exists {
+				g.connect(Edge{Source: doc.FilePath, Target: link.Target, Type: relType, Heading: link.Heading, Line: link.Line,
+					LinkOrigin: origin})
 			} else {
 				// Known headings assert relationships between concepts. An
 				// existing resource cannot satisfy them or their invariants.
@@ -317,10 +328,11 @@ func buildGraph(ctx context.Context, docs []parser.Doc, dir string, prof *profil
 					}
 				}
 				g.Dangling = append(g.Dangling, DanglingRef{
-					Source:  doc.FilePath,
-					Target:  link.RawTarget,
-					Heading: link.Heading,
-					Line:    link.Line,
+					LinkOrigin: origin,
+					Source:     doc.FilePath,
+					Target:     link.RawTarget,
+					Heading:    link.Heading,
+					Line:       link.Line,
 				})
 			}
 		}
@@ -330,6 +342,15 @@ func buildGraph(ctx context.Context, docs []parser.Doc, dir string, prof *profil
 		return nil, err
 	}
 	return g, nil
+}
+
+// Both directions describe the same occurrence in the authored source.
+func (g *Graph) connect(out Edge) {
+	g.OutEdges[out.Source] = append(g.OutEdges[out.Source], out)
+	in := out
+	in.InverseOf = out.Type
+	in.Type = g.Profile.InverseName(out.Type)
+	g.InEdges[in.Target] = append(g.InEdges[in.Target], in)
 }
 
 // Concept returns the node for filePath, if present.
@@ -497,19 +518,22 @@ func (g *Graph) Integrity() IntegrityResult {
 	// Dangling references.
 	for _, d := range g.Dangling {
 		message := "Link target does not resolve to an indexed document or existing local resource"
-		if g.Profile != nil {
+		if d.RelationshipKey != "" {
+			message = "Frontmatter relationship target does not resolve to an indexed concept in the selected corpus"
+		} else if g.Profile != nil {
 			if _, semantic := g.Profile.ClassifyHeading(d.Heading); semantic {
 				message = "Declared relationship target does not resolve to an indexed concept in the selected corpus"
 			}
 		}
 		res.Findings = append(res.Findings, IntegrityFinding{
-			Check:    "dangling",
-			Severity: "warning",
-			Source:   d.Source,
-			Target:   d.Target,
-			Heading:  d.Heading,
-			BodyLine: d.Line,
-			Message:  message,
+			Check:      "dangling",
+			Severity:   "warning",
+			Source:     d.Source,
+			Target:     d.Target,
+			Heading:    d.Heading,
+			BodyLine:   d.Line,
+			LinkOrigin: d.LinkOrigin,
+			Message:    message,
 		})
 	}
 
@@ -532,13 +556,14 @@ func (g *Graph) Integrity() IntegrityResult {
 		for _, edge := range out {
 			if g.isSuperseded(edge.Target) {
 				res.Findings = append(res.Findings, IntegrityFinding{
-					Check:    "superseded_deps",
-					Severity: "error",
-					Source:   edge.Source,
-					Target:   edge.Target,
-					Heading:  edge.Heading,
-					BodyLine: edge.Line,
-					Message:  "Target has been superseded by another concept",
+					Check:      "superseded_deps",
+					Severity:   "error",
+					Source:     edge.Source,
+					Target:     edge.Target,
+					Heading:    edge.Heading,
+					BodyLine:   edge.Line,
+					LinkOrigin: edge.LinkOrigin,
+					Message:    "Target has been superseded by another concept",
 				})
 			}
 		}
@@ -725,39 +750,42 @@ func (g *Graph) profileFindings(paths []string) []IntegrityFinding {
 		for _, edge := range g.OutEdges[p] {
 			if edge.Type == "untyped" {
 				findings = append(findings, IntegrityFinding{
-					Check:    "untyped_references",
-					Severity: "warning",
-					Source:   edge.Source,
-					Target:   edge.Target,
-					Heading:  edge.Heading,
-					BodyLine: edge.Line,
+					Check:      "untyped_references",
+					Severity:   "warning",
+					Source:     edge.Source,
+					Target:     edge.Target,
+					Heading:    edge.Heading,
+					BodyLine:   edge.Line,
+					LinkOrigin: edge.LinkOrigin,
 					Message: "Concept link has no relationship type in the active profile; " +
-						"review its heading or profile mapping if it expresses a semantic relationship. " +
+						"review its heading, relationship key or profile mapping if it expresses a semantic relationship. " +
 						"Ordinary navigation may remain untyped.",
 				})
 				continue
 			}
 			if !g.Profile.IsAllowedSource(edge.Type, sourceType) {
 				findings = append(findings, IntegrityFinding{
-					Check:    "profile_violations",
-					Severity: "warning",
-					Source:   edge.Source,
-					Target:   edge.Target,
-					Heading:  edge.Heading,
-					BodyLine: edge.Line,
-					Message:  fmt.Sprintf("Source type %q is not allowed for relationship %q", sourceType, edge.Type),
+					Check:      "profile_violations",
+					Severity:   "warning",
+					Source:     edge.Source,
+					Target:     edge.Target,
+					Heading:    edge.Heading,
+					BodyLine:   edge.Line,
+					LinkOrigin: edge.LinkOrigin,
+					Message:    fmt.Sprintf("Source type %q is not allowed for relationship %q", sourceType, edge.Type),
 				})
 			}
 			if targetNode, ok := g.Nodes[edge.Target]; ok {
 				if !g.Profile.IsAllowedTarget(edge.Type, targetNode.Type) {
 					findings = append(findings, IntegrityFinding{
-						Check:    "profile_violations",
-						Severity: "warning",
-						Source:   edge.Source,
-						Target:   edge.Target,
-						Heading:  edge.Heading,
-						BodyLine: edge.Line,
-						Message:  fmt.Sprintf("Target type %q is not allowed for relationship %q", targetNode.Type, edge.Type),
+						Check:      "profile_violations",
+						Severity:   "warning",
+						Source:     edge.Source,
+						Target:     edge.Target,
+						Heading:    edge.Heading,
+						BodyLine:   edge.Line,
+						LinkOrigin: edge.LinkOrigin,
+						Message:    fmt.Sprintf("Target type %q is not allowed for relationship %q", targetNode.Type, edge.Type),
 					})
 				}
 			}

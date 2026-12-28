@@ -3,7 +3,7 @@ type: Architecture
 title: OKF Standard
 description: The Open Knowledge Format v0.1 document convention, indexing rules, reserved files, and distinction between validator checks and authoring obligations.
 tags: [okf, frontmatter, standard, conventions, index, log]
-timestamp: 2026-12-16T10:00:00Z
+timestamp: 2026-12-28T00:00:00Z
 ---
 
 # OKF Standard
@@ -32,10 +32,25 @@ timestamp: 2026-07-15T00:00:00Z
 | `title` | Strongly recommended | **3×** | Primary match signal; missing → warning to stderr, still indexed |
 | `description` | Strongly recommended | **1×** | Secondary match signal; missing → warning to stderr, still indexed |
 | `tags` | Strongly recommended | **2×** | Tag-filtered search; missing → indexed with no tags |
+| `relationships` | Optional | — | Links to indexed OKF concepts by repository-relative path |
 | `external_refs` | Optional | — | Declares repository files, code symbols and tests associated with this document |
 | `timestamp` | NRK convention | — | ISO 8601 timestamp of last significant edit; always include |
 
-The parser checks the frontmatter and looks for a nonempty `type` before it interprets `external_refs`. Graph capture leaves a file without `type` unindexed even if another Markdown format uses that key for unrelated metadata. In an admitted concept, malformed declarations abort strict capture. Explicit document validation checks every selected Markdown file and reports invalid declarations or a missing type as `E2`. The validator also warns about missing retrieval fields and applies separate rules to reserved files. Errors and warnings fail validation. Timestamps and tag-case conventions are authoring requirements only.
+The parser checks the frontmatter and looks for a nonempty `type` before it interprets `relationships` and `external_refs`. Graph capture leaves a file without `type` unindexed even if another Markdown format uses that key for unrelated metadata. In an admitted concept, malformed declarations abort strict capture. Explicit document validation checks every selected Markdown file and reports invalid declarations or a missing type as `E2`. The validator also warns about missing retrieval fields and applies separate rules to reserved files. Errors and warnings fail validation. Timestamps and tag-case conventions are authoring requirements only.
+
+### Document relationships
+
+Use a Markdown link when readers need a link in prose. A document can also declare its connections in frontmatter.
+
+```yaml
+relationships:
+  stories: [docs/stories/first.md, docs/stories/second.md]
+  implements: docs/requirements/board.md
+```
+
+Map each unique, nonempty string key to a path or a list of distinct paths. Use exact repository-relative paths with forward slashes. Omit leading slashes, dot segments, queries and fragments. Each target must be an indexed concept in the selected corpus. A reserved file or an existing asset cannot satisfy this link.
+
+An exact canonical relationship name in the active profile receives its type, inverse and endpoint checks. Other keys remain visible as `relationship_key` on an `untyped` edge with inverse `referenced_by`. Heading aliases apply only to Markdown. Each declaration and Markdown link counts as a separate occurrence, so avoid repeating a link merely to make it discoverable.
 
 ### External references
 
@@ -52,7 +67,7 @@ external_refs:
 
 Each entry requires a lower_snake_case `relation` beginning with a letter and a canonical repository-relative file `path` using forward slashes. An optional `symbol` identifies an exact, case-sensitive name within that file. Where a code index resolves the declaration, check which name it indexes for that definition. Omit `symbol` for a file-level declaration. Values must be nonempty YAML strings without surrounding whitespace or control characters. Unknown fields, duplicate fields and repeated identical declarations are errors.
 
-Authors choose the relation independently of the document relationship profile. The declaration supplies an input for a code index or test runner. It adds no concept edge or cardinality credit. Call `external_references` with `document` for forward lookup, or with `path` and an optional `symbol` for inverse lookup.
+Authors choose the relation independently of the document relationship profile. Complete and graph validation require the declared path to be a regular file in the checkout. Document-only validation checks the declaration shape. A code index or test runner can verify the symbol or behavior. It adds no concept edge or cardinality credit. Call `external_references` with `document` for forward lookup, or with `path` and an optional `symbol` for inverse lookup.
 
 ## Type vocabulary
 

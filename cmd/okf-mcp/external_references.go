@@ -15,7 +15,7 @@ import (
 var externalReferencesTool = mcp.NewTool("external_references",
 	mcp.WithDescription("List authored external references to repository files, symbols, or tests. All supplied filters are exact and combined. Declarations are not verification results."),
 	mcp.WithString("expected_root", mcp.Description("Optional absolute path to the checkout. A different server working directory rejects the query.")),
-	mcp.WithString("document", mcp.Description("Source OKF document path relative to the repository root")),
+	mcp.WithString("document", mcp.Description("Use the exact indexed source path from get_index, converting Windows separators to forward slashes. Unknown documents return a tool error.")),
 	mcp.WithString("relation", mcp.Description("Authored relation, for example implemented_by or verified_by")),
 	mcp.WithString("path", mcp.Description("Target file path relative to the repository root (inverse lookup)")),
 	mcp.WithString("symbol", mcp.Description("Exact target symbol name")),
@@ -50,6 +50,12 @@ func externalReferencesHandler(ctx context.Context, req mcp.CallToolRequest) (*m
 	})
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
+	}
+	if source := filters["document"]; source != "" {
+		path := filepath.FromSlash(source)
+		if _, ok := snapshot.Graph.Concept(path); !ok || filepath.ToSlash(path) != source {
+			return mcp.NewToolResultError(fmt.Sprintf("concept not found: %q (use the indexed repository-relative document path from get_index)", source)), nil
+		}
 	}
 	refs := []parser.ExternalReference{}
 	for _, ref := range snapshot.Graph.ExternalRefs {

@@ -130,6 +130,7 @@ type edge struct {
 	Type    string `json:"type"`
 	Heading string `json:"heading"`
 	Line    int    `json:"line"`
+	graph.LinkOrigin
 }
 
 type dangling struct {
@@ -139,6 +140,7 @@ type dangling struct {
 	Line    int    `json:"line"`
 	// Relation is presentation metadata; schema 1 retains its original shape.
 	Relation string `json:"-"`
+	graph.LinkOrigin
 }
 
 func collect(ctx context.Context, g *graph.Graph, opts Options) (document, error) {
@@ -196,12 +198,12 @@ func collect(ctx context.Context, g *graph.Graph, opts Options) (document, error
 			if err := validStrings(e.Type, e.Heading); err != nil {
 				return d, err
 			}
-			d.Edges = append(d.Edges, edge{e.Source, e.Target, e.Type, e.Heading, e.Line})
+			d.Edges = append(d.Edges, edge{e.Source, e.Target, e.Type, e.Heading, e.Line, e.LinkOrigin})
 		}
 	}
 	slices.SortFunc(d.Edges, func(a, b edge) int {
 		return cmp.Or(strings.Compare(a.Source, b.Source), strings.Compare(a.Target, b.Target),
-			strings.Compare(a.Type, b.Type), strings.Compare(a.Heading, b.Heading), cmp.Compare(a.Line, b.Line))
+			strings.Compare(a.Type, b.Type), strings.Compare(a.Heading, b.Heading), cmp.Compare(a.Line, b.Line), strings.Compare(a.RelationshipKey, b.RelationshipKey), cmp.Compare(a.FileLine, b.FileLine))
 	})
 	for _, ref := range g.Dangling {
 		if err := ctx.Err(); err != nil {
@@ -214,18 +216,34 @@ func collect(ctx context.Context, g *graph.Graph, opts Options) (document, error
 			return d, err
 		}
 		relation := "untyped"
-		if g.Profile != nil {
+		if ref.RelationshipKey != "" && g.Profile != nil {
+			relation = g.Profile.ClassifyKey(ref.RelationshipKey)
+		} else if g.Profile != nil {
 			if name, ok := g.Profile.ClassifyHeading(ref.Heading); ok {
 				relation = name
 			}
 		}
-		d.Dangling = append(d.Dangling, dangling{ref.Source, ref.Target, ref.Heading, ref.Line, relation})
+		d.Dangling = append(d.Dangling, dangling{ref.Source, ref.Target, ref.Heading, ref.Line, relation, ref.LinkOrigin})
 	}
 	slices.SortFunc(d.Dangling, func(a, b dangling) int {
 		return cmp.Or(strings.Compare(a.Source, b.Source), strings.Compare(a.Target, b.Target),
-			strings.Compare(a.Heading, b.Heading), cmp.Compare(a.Line, b.Line))
+			strings.Compare(a.Heading, b.Heading), cmp.Compare(a.Line, b.Line), strings.Compare(a.RelationshipKey, b.RelationshipKey), cmp.Compare(a.FileLine, b.FileLine))
 	})
 	return d, ctx.Err()
+}
+
+func originText(heading string, line int, origin graph.LinkOrigin) string {
+	if origin.RelationshipKey != "" {
+		return fmt.Sprintf("relationship_key=%q, file line=%d", origin.RelationshipKey, origin.FileLine)
+	}
+	return fmt.Sprintf("heading=%q, body line=%d", heading, line)
+}
+
+func (ref dangling) commentLocation() string {
+	if ref.RelationshipKey != "" {
+		return fmt.Sprintf("relationship_key=%s file_line=%d", commentQuote(ref.RelationshipKey), ref.FileLine)
+	}
+	return fmt.Sprintf("heading=%s body_line=%d", commentQuote(ref.Heading), ref.Line)
 }
 
 func validStrings(values ...string) error {
@@ -259,7 +277,7 @@ func renderText(ctx context.Context, d document) ([]byte, error) {
 		fmt.Fprintf(&out, "\n%q [type=%q] %q\n", n.FilePath, n.Type, n.Title)
 		for edgeIndex < len(d.Edges) && d.Edges[edgeIndex].Source == n.FilePath {
 			e := d.Edges[edgeIndex]
-			fmt.Fprintf(&out, "  -- %q --> %q (heading=%q, body line=%d)\n", e.Type, e.Target, e.Heading, e.Line)
+			fmt.Fprintf(&out, "  -- %q --> %q (%s)\n", e.Type, e.Target, originText(e.Heading, e.Line, e.LinkOrigin))
 			edgeIndex++
 		}
 	}
@@ -269,7 +287,7 @@ func renderText(ctx context.Context, d document) ([]byte, error) {
 			if err := ctx.Err(); err != nil {
 				return nil, err
 			}
-			fmt.Fprintf(&out, "  %q -> %q (heading=%q, body line=%d)\n", ref.Source, ref.Target, ref.Heading, ref.Line)
+			fmt.Fprintf(&out, "  %q -> %q (%s)\n", ref.Source, ref.Target, originText(ref.Heading, ref.Line, ref.LinkOrigin))
 		}
 	}
 	for _, group := range []struct {
@@ -348,8 +366,8 @@ func renderDiagram(ctx context.Context, d document, mermaid bool) ([]byte, error
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		fmt.Fprintf(&out, "%sdangling source=%s target=%s heading=%s body_line=%d\n", comment,
-			commentQuote(ref.Source), commentQuote(ref.Target), commentQuote(ref.Heading), ref.Line)
+		fmt.Fprintf(&out, "%sdangling source=%s target=%s %s\n", comment,
+			commentQuote(ref.Source), commentQuote(ref.Target), ref.commentLocation())
 	}
 	for _, group := range []struct {
 		name  string
