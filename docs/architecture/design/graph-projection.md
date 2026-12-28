@@ -4,6 +4,19 @@ title: Graph Projection Design
 description: Rebuildable directed-graph projection over OKF documents — package structure, data models, link extraction, profile schema, MCP tools, and integrity/coverage queries.
 tags: [architecture, graph, projection, relationships, dependencies, profiles, mcp-tools, design]
 timestamp: 2026-12-28T00:00:00Z
+external_refs:
+  - relation: verified_by
+    path: cmd/okf-mcp/document_links_test.go
+    symbol: TestUnknownSourceIsNotAnEmptyResult
+  - relation: verified_by
+    path: cmd/okf-mcp/document_links_test.go
+    symbol: TestHeaderLinksRoundTrip
+  - relation: verified_by
+    path: cmd/okf-mcp/document_links_test.go
+    symbol: TestDeclaredTargetValidation
+  - relation: verified_by
+    path: cmd/okf-mcp/document_links_test.go
+    symbol: TestHeaderLinksInFilteredExportAndCLI
 ---
 
 **Status:** updated
