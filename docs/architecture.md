@@ -3,7 +3,7 @@ type: Architecture
 title: Architecture
 description: Internal structure of okf-mcp — packages, design invariants, the weighted scoring model used by get_doc, the multi-bundle support (--enable-hidden, bundle field, multi-log aggregation), and the graph projection and exports over OKF documents (--profile, relationship classification, link extraction, --render).
 tags: [architecture, scanner, parser, index, matcher, validator, logparser, graph, linkextract, profile, mcp, scoring, multi-bundle, hidden, projection, rendering]
-timestamp: 2026-12-07T11:39:21Z
+timestamp: 2026-12-29T13:08:36Z
 ---
 
 # Architecture
@@ -36,13 +36,15 @@ type ScanOptions struct {
 
 The scanner captures the root `.okfignore` as an immutable `IgnorePolicy`. Its exclusion-only glob subset matches root-relative paths and basenames, including ancestors of scoped selections. The scanner prunes matched entries before strict symlink inspection or parsing, records observed ignored paths, and checks the policy again. Live MCP rebuilds reload the root policy; strict checker capture passes the same policy into initial and final inventories. See [configuration](/docs/configuration.md#okfignore) for exact syntax. No new production dependency is required.
 
-The VCS always-skip list is hard-coded in the scanner — it is a structural safety guard, not a policy knob users can override. CLI and MCP corpus validation and graph capture set `RequireRegular`; ordinary MCP navigation retains its existing scan behavior. `node_modules` is always pruned at any descendant depth. Additional literal, case-sensitive directory names configured via `--exclude-dir` are shared by indexing, validation and rendering. Pruned real directories and matching symlinks are recorded without inspecting targets; direct selection inside them is rejected by validation/capture. Strict scans reject Markdown symlinks (including reserved names), directory symlinks and non-regular Markdown files. Non-Markdown symlinks to non-directory targets, or with missing targets, are excluded from the inventory. The scanner checks only target metadata to distinguish directories, never traverses a linked directory or reads a linked file's contents, and fails if the target kind cannot be determined for another reason. Selected profile and resource checks retain their own symlink restrictions.
+The VCS always-skip list is hard-coded in the scanner — it is a structural safety guard, not a policy knob users can override. CLI and MCP corpus validation and graph capture set `RequireRegular`; ordinary MCP navigation lists Markdown symlinks as candidates and lets `scanner.ReadFile` decide whether they can be read (I-32). `node_modules` is always pruned at any descendant depth. Additional literal, case-sensitive directory names configured via `--exclude-dir` are shared by indexing, validation and rendering. Pruned real directories and matching symlinks are recorded without inspecting targets; direct selection inside them is rejected by validation/capture. Strict scans reject Markdown symlinks (including reserved names), directory symlinks and non-regular Markdown files. Non-Markdown symlinks to non-directory targets, or with missing targets, are excluded from the inventory. The scanner checks only target metadata to distinguish directories, never traverses a linked directory or reads a linked file's contents, and fails if the target kind cannot be determined for another reason. Selected profile and resource checks retain their own symlink restrictions.
 
 Two entry points: `ScanAll(dir, opts)` returns both indexable and reserved file paths; `Scan(dir)` returns only indexable files and passes `ScanOptions{}` (hidden traversal off and default dependency exclusion active).
 
+`ReadFile(root, rel)` is the read path for MCP navigation. It reads through `os.Root`, which refuses to leave the root even if a file or directory is replaced during the call. When that read fails, it resolves symlinks and retries the resolved path through the same handle, because `os.Root` also refuses links that return to the root through an absolute path. A location outside the root gives `ErrOutsideRoot`, which names the requested path and never the target. `ReadFile` accepts a root that is itself a symlink, but `ScanAll` does not traverse one, so such a root can produce an empty index. See [symbolic links](/docs/configuration.md#symbolic-links) for the user-visible limits.
+
 ### `internal/parser`
 
-Reads a single `.md` file, extracts the YAML frontmatter block delimited by `---`, unmarshals it, and returns a `Doc` struct. The parser:
+Takes the bytes of a single `.md` file, extracts the YAML frontmatter block delimited by `---`, unmarshals it, and returns a `Doc` struct. The parser:
 
 - Returns `(Doc{}, false, nil)` — silently skips — if the file has no `---` prefix or is missing the required `type` field.
 - Writes a warning to stderr with a quoted file path and still returns `(doc, true, nil)` if `title` or `description` is absent.
@@ -51,14 +53,14 @@ Reads a single `.md` file, extracts the YAML frontmatter block delimited by `---
 
 The `Doc` struct fields: `Title`, `Description`, `Type`, `Tags`, `FilePath`, `BodyOffset`, `Bundle`. The `Bundle` field is set by the index package at `Rebuild` time, not by the parser — it is the relative path to the nearest ancestor directory containing `index.md`, or the file's immediate parent directory if no ancestor has one (I-17).
 
-The `DetectFrontmatter(content)` function is the single source of truth for frontmatter detection (I-15) — used by both `Parse` and the validator. `ParseContent(path, data)` shares the parsing logic with captured-byte CLI validation and graph rendering.
+The `DetectFrontmatter(content)` function is the single source of truth for frontmatter detection (I-15) — used by both `ParseContent` and the validator. `ParseContent(path, data)` never reads the path; live indexing, captured-byte CLI validation and graph rendering all supply the bytes.
 
 ### `internal/index`
 
 Owns the in-memory doc slice and exposes operations for the MCP tools:
 
 - `New(dir string, opts scanner.ScanOptions, prof *profile.Profile) *Index` — creates an empty index rooted at `dir` with the given scan options.
-- `Rebuild() error` — calls `scanner.ScanAll` (with the stored `opts`), then parser on each file, relativises paths to the scan root, computes the bundle field for each doc and reserved file (I-17), builds the graph projection via `graph.Build()` (I-20 through I-31), and atomically replaces the internal doc, reserved, and graph slices under a `sync.Mutex`.
+- `Rebuild() error` — calls `scanner.ScanAll` (with the stored `opts`), then reads each file with `scanner.ReadFile` (I-32) and parses it, relativises paths to the scan root, computes the bundle field for each doc and reserved file (I-17), builds the graph projection via `graph.Build()` (I-20 through I-31), and atomically replaces the internal doc, reserved, and graph slices under a `sync.Mutex`.
 - `Docs() []parser.Doc` — returns a defensive copy of the current slice (safe for callers to mutate).
 - `Tags() []string` — returns a sorted, deduplicated list of all tags across all docs.
 - `Reserved() []ReservedFile` — returns reserved file metadata (index.md, log.md) from the last Rebuild (I-8). Each entry carries a `Bundle` field. Reserved files never appear in `Docs()` (I-4).
@@ -148,6 +150,7 @@ A link whose resolved path escapes `corpusRoot` is silently dropped — it is no
 
 Loads and validates OKF relationship-profile YAML files.
 
+- `Parse(data []byte) (*Profile, error)` — applies the rules of `Load` to bytes already read; the server uses it for a discovered profile read inside the scan root (I-32).
 - `Load(path string) (*Profile, error)` — loads a profile from disk and validates it (heading-alias uniqueness per I-31, required fields, cardinality consistency, direction/severity values).
 - `LoadStrict(path)` / `ParseStrict(data)` — require one complete supported YAML document, canonical vocabulary, unique identifiers and declared rule references; reject unsupported fields and cardinalities for CLI enforcement.
 - `Default() *Profile` — returns an empty profile; all links classify as `untyped`.
@@ -158,12 +161,12 @@ MCP profile resolution at startup: explicit `--profile` path → auto-discovered
 
 ## Design invariants
 
-The thirty-one invariants are the correctness contracts the implementation upholds and the integration tests verify:
+The thirty-two invariants are the correctness contracts the implementation upholds and the integration tests verify:
 
 | ID | Invariant |
 |----|-----------|
 | I-1 | `file_path` in every tool response is a **relative** path (relative to the scan-root cwd), never an absolute path. |
-| I-2 | `get_doc` and `get_log` return content that is **live-read from disk** (`os.ReadFile` in handlers, not cached in `Rebuild`). |
+| I-2 | `get_doc` and `get_log` return content that is **live-read from disk** (`scanner.ReadFile` in handlers, not cached in `Rebuild`). |
 | I-3 | A file missing the `type` frontmatter field is **silently skipped** — never indexed, never surfaced in any tool response. |
 | I-4 | The filenames `index.md` and `log.md` are **never indexed** regardless of their contents. They are surfaced via `Reserved()` (I-8). |
 | I-5 | Hidden directories (names starting with `.`) are **skipped by default**; `--enable-hidden` opts in to traversing them, except VCS internals (`.git`, `.hg`, `.svn`) which are always skipped. |
@@ -176,7 +179,7 @@ The thirty-one invariants are the correctness contracts the implementation uphol
 | I-12 | `get_log` returns entries from **all** `log.md` files in the index, merged in reverse-chronological order, each tagged with a `source` field (relative path to its `log.md`); ties are broken by source ascending, then document order. |
 | I-13 | `--validate` runs all applicable checks and discloses skipped optional-profile checks; exits 0 only after complete applicable success, 1 for violations, 2 when validation cannot complete. Profile-only checks, explicit paths and `--require-profile` require a profile. Focused CLI modes and MCP `validate_doc` share the checker/status contract; MCP reports `isError` for nonzero outcomes. |
 | I-14 | Pre-commit hook invokes complete `okf-mcp --validate` and blocks the commit on any nonzero exit. |
-| I-15 | `parser.DetectFrontmatter` is the single source of truth for frontmatter detection — used by both `Parse` and the validator. |
+| I-15 | `parser.DetectFrontmatter` is the single source of truth for frontmatter detection — used by both `ParseContent` and the validator. |
 | I-16 | `ValidateReserved` checks E3 structure and log N2/N3 notifications (E0 on read failure); `ValidateDoc` applies E0/E1/E2/W1–W4/N1. |
 | I-17 | Every document response (`list_docs`, `get_doc`, `get_index` leaf) includes a `bundle` field: the relative path to the nearest ancestor directory containing `index.md`, or the file's immediate parent directory if no ancestor has one. |
 | I-18 | `--enable-hidden` defaults to off. When off, all dot-dirs are skipped; dependency/custom exclusions apply independently. |
@@ -193,6 +196,7 @@ The thirty-one invariants are the correctness contracts the implementation uphol
 | I-29 | Every unresolvable link is recorded with: source file path, raw link target string, and the heading context under which it was found. |
 | I-30 | Every resolved Markdown path in the graph MUST remain inside the configured OKF scan root. Path traversal inputs such as `../../../../etc/passwd` MUST NOT escape the corpus root during link resolution, graph inspection, or any query operation. A link whose resolved path falls outside the scan root is silently dropped — not returned by the extractor, not recorded as a graph node, edge, or dangling reference. |
 | I-31 | No two relationship definitions in a loaded profile MAY share the same normalized heading alias. If two relationships claim the same alias, `profile.Load()` rejects the profile with a descriptive error naming the conflicting alias and the two relationship definitions involved. |
+| I-32 | Navigation MUST NOT index or return content whose real location is outside the scan root. Document, reserved-file and discovered-profile reads go through `scanner.ReadFile`, including live reads after indexing. A symlink whose real target is inside the root is followed; one that points outside, or cannot be resolved, is omitted with a stderr warning that names only the link. An explicit `--profile` is operator configuration and may be outside the root. |
 
 ## Scoring model
 

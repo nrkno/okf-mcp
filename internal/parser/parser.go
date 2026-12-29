@@ -64,22 +64,12 @@ func DetectFrontmatter(content string) FrontmatterInfo {
 	}
 }
 
-// Parse reads the file at path, extracts YAML frontmatter, and returns a Doc.
+// ParseContent extracts YAML frontmatter from data and returns a Doc.
 //
-// Returns (Doc{}, false, nil) if the file has no "---" frontmatter or is missing
+// Returns (Doc{}, false, nil) if data has no "---" frontmatter or is missing
 // the "type" field (invariant I-3).
-// Returns (Doc{}, false, err) on file read or YAML parse error.
+// Returns (Doc{}, false, err) on YAML parse error.
 // Warns to stderr if title or description is missing, but still returns (doc, true, nil).
-// doc.FilePath is always set to the path argument.
-func Parse(path string) (Doc, bool, error) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return Doc{}, false, err
-	}
-	return ParseContent(path, data)
-}
-
-// ParseContent applies the same indexing rules as Parse to captured file bytes.
 // It does not read path; that value identifies the document in the result and
 // diagnostics. The caller must not change data during the call.
 func ParseContent(path string, data []byte) (Doc, bool, error) {

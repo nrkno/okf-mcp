@@ -3,12 +3,16 @@ type: Log
 title: Documentation Change Log
 description: Chronological record of changes to the docs/ bundle for plattform-okf-mcp.
 tags: [changelog, log, okf, multi-bundle]
-timestamp: 2026-12-29T12:51:07Z
+timestamp: 2026-12-29T13:08:36Z
 ---
 
 # Directory Update Log
 
 ## 2026-12-29
+
+**Update**: `docs/configuration.md` — [Symbolic links](/docs/configuration.md#symbolic-links) describes which links MCP navigation follows. Documents, reserved files and discovered profiles that resolve outside the scan root are now omitted with a stderr warning; previously their content was indexed and returned. Links that stay inside the root still work. The section also lists the remaining limits: symlinked working directories, links into excluded directories, hard links, bind mounts and named pipes. [Architecture](/docs/architecture.md) and `AGENTS.md` record this as invariant I-32, and the [MCP tools reference](/docs/tools.md) and [troubleshooting guide](/docs/troubleshooting.md) cover the resulting responses.
+
+**Update**: `docs/architecture/design/get-doc-response-shape.md` — The [response-shape evaluation](/docs/architecture/design/get-doc-response-shape.md) no longer accepts a crafted symlink as a residual risk, because reads are confined to the scan root.
 
 **Update**: `docs/okf-authoring.md` — The portable skill now joins document references to code with [direct MCP calls](/docs/okf-authoring.md#use-for-independent-and-parallel-work) and no longer has agents submit generated JavaScript for execution. It limits what [repository content can decide](/docs/okf-authoring.md#trust-and-approval), asks for explicit approval before changing shared state, runs tests only on request, and pins the upstream v0.2 specification link.
 

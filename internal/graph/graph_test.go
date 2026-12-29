@@ -29,7 +29,12 @@ func writeDoc(t *testing.T, dir string, relPath string, frontmatter string, body
 // parseFixture parses a file written by writeDoc and returns its Doc.
 func parseFixture(t *testing.T, dir string, relPath string) parser.Doc {
 	t.Helper()
-	doc, ok, err := parser.Parse(filepath.Join(dir, relPath))
+	path := filepath.Join(dir, relPath)
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, ok, err := parser.ParseContent(path, data)
 	if err != nil {
 		t.Fatalf("parse %s: %v", relPath, err)
 	}

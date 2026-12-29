@@ -3,6 +3,7 @@ package index
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -60,7 +61,7 @@ func New(dir string, opts scanner.ScanOptions, prof *profile.Profile) *Index {
 }
 
 // Dir returns the absolute path to the scan root for this Index.
-// Used by handlers to resolve relative doc paths for os.ReadFile.
+// Used by handlers to resolve relative doc paths for scanner.ReadFile.
 func (idx *Index) Dir() string {
 	return idx.dir
 }
@@ -110,7 +111,19 @@ func (idx *Index) Rebuild() error {
 	}
 	var docs []parser.Doc
 	for _, absPath := range result.Docs {
-		doc, ok, parseErr := parser.Parse(absPath)
+		// Invariant I-1: store paths relative to the scan root so tool handlers
+		// always emit paths relative to cwd.
+		rel, relErr := filepath.Rel(idx.dir, absPath)
+		if relErr != nil {
+			fmt.Fprintf(os.Stderr, "okf-mcp: WARN: could not relativize %s: %v\n", absPath, relErr)
+			continue
+		}
+		data, readErr := scanner.ReadFile(idx.dir, rel) // I-32
+		if readErr != nil {
+			fmt.Fprintf(os.Stderr, "okf-mcp: WARN: skipping %s: %v\n", absPath, readErr)
+			continue
+		}
+		doc, ok, parseErr := parser.ParseContent(absPath, data)
 		if parseErr != nil {
 			fmt.Fprintf(os.Stderr, "okf-mcp: WARN: skipping %s: %v\n", absPath, parseErr)
 			continue
@@ -118,14 +131,6 @@ func (idx *Index) Rebuild() error {
 		if !ok {
 			// File had no valid frontmatter or missing type — skip silently;
 			// parser already handles I-3 semantics.
-			continue
-		}
-
-		// Invariant I-1: store paths relative to the scan root so tool handlers
-		// always emit paths relative to cwd.
-		rel, relErr := filepath.Rel(idx.dir, absPath)
-		if relErr != nil {
-			fmt.Fprintf(os.Stderr, "okf-mcp: WARN: could not relativize %s: %v\n", absPath, relErr)
 			continue
 		}
 		doc.FilePath = rel
@@ -140,7 +145,14 @@ func (idx *Index) Rebuild() error {
 			continue
 		}
 		rf := ReservedFile{FilePath: rel}
-		rf.HasFrontmatter, rf.Type = detectReservedFrontmatter(absPath)
+		data, readErr := scanner.ReadFile(idx.dir, rel) // I-32
+		if errors.Is(readErr, scanner.ErrOutsideRoot) {
+			fmt.Fprintf(os.Stderr, "okf-mcp: WARN: skipping %s: %v\n", absPath, readErr)
+			continue
+		}
+		if readErr == nil {
+			rf.HasFrontmatter, rf.Type, _ = detectReservedContent(data)
+		}
 		reserved = append(reserved, rf)
 	}
 
@@ -422,17 +434,8 @@ type reservedFrontmatter struct {
 	Type string `yaml:"type"`
 }
 
-// detectReservedFrontmatter reads a reserved file and returns whether it has
-// frontmatter and, if so, the value of its "type" field.
-func detectReservedFrontmatter(absPath string) (hasFrontmatter bool, typ string) {
-	data, err := os.ReadFile(absPath)
-	if err != nil {
-		return false, ""
-	}
-	hasFrontmatter, typ, _ = detectReservedContent(data)
-	return hasFrontmatter, typ
-}
-
+// detectReservedContent reports whether a reserved file has frontmatter and, if
+// so, the value of its "type" field.
 func detectReservedContent(data []byte) (hasFrontmatter bool, typ string, err error) {
 	fmInfo := parser.DetectFrontmatter(string(data))
 	if !fmInfo.HasFrontmatter {

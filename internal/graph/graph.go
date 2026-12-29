@@ -160,7 +160,7 @@ func Build(docs []parser.Doc, dir string, prof *profile.Profile) *Graph {
 	g, _ := buildGraph(context.Background(), docs, dir, prof, func(doc parser.Doc) string {
 		// The interactive server retains a node when its live body cannot be
 		// read. Blocking validation uses BuildSnapshot instead.
-		body, _ := readBody(filepath.Join(dir, doc.FilePath), doc.BodyOffset)
+		body, _ := readBody(dir, doc.FilePath, doc.BodyOffset)
 		return body
 	}, func(target string) (bool, error) {
 		info, err := scanner.InspectResource(dir, target)
@@ -933,11 +933,11 @@ func summarizeFindings(findings []IntegrityFinding) IntegritySummary {
 	return s
 }
 
-// readBody reads absPath and returns the substring from offset onward.
-func readBody(absPath string, offset int) (string, bool) {
-	data, err := os.ReadFile(absPath)
+// readBody reads rel inside dir (I-32) and returns the substring from offset onward.
+func readBody(dir, rel string, offset int) (string, bool) {
+	data, err := scanner.ReadFile(dir, rel)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "okf-mcp: WARN: could not read body %s: %v\n", absPath, err)
+		fmt.Fprintf(os.Stderr, "okf-mcp: WARN: could not read body %s: %v\n", rel, err)
 		return "", false
 	}
 	if offset < 0 {

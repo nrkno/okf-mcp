@@ -1,7 +1,7 @@
 package parser
 
 import (
-	"os"
+	"path/filepath"
 	"reflect"
 	"testing"
 )
@@ -9,19 +9,16 @@ import (
 func TestParseContent_UsesCapturedBytes(t *testing.T) {
 	t.Parallel()
 	content := "---\ntype: Guide\ntitle: Example\ndescription: Captured input\ntags: [one, two]\n---\n# Body\n"
-	path := writeFile(t, t.TempDir(), "doc.md", content)
-	want, ok, err := Parse(path)
-	if err != nil || !ok {
-		t.Fatalf("Parse: ok=%v, err=%v", ok, err)
-	}
-	if err := os.Remove(path); err != nil {
-		t.Fatal(err)
-	}
+	path := filepath.Join(t.TempDir(), "absent.md") // never created: the path is only a label
 	got, ok, err := ParseContent(path, []byte(content))
 	if err != nil || !ok {
 		t.Fatalf("ParseContent: ok=%v, err=%v", ok, err)
 	}
-	if !reflect.DeepEqual(got, want) || content[got.BodyOffset:] != "# Body\n" {
-		t.Fatalf("snapshot parse differs: got=%+v, want=%+v", got, want)
+	want := Doc{
+		Type: "Guide", Title: "Example", Description: "Captured input",
+		Tags: []string{"one", "two"}, FilePath: path, BodyOffset: len(content) - len("# Body\n"),
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got=%+v, want=%+v", got, want)
 	}
 }

@@ -7,7 +7,64 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 )
+
+// ErrOutsideRoot reports a path that cannot be shown to resolve inside the scan
+// root. It never carries the resolved target, so it is safe to return to clients.
+var ErrOutsideRoot = errors.New("path does not resolve inside the scan root")
+
+// ReadFile reads the file at rel, a clean path relative to root. Symbolic links
+// are followed only when their real location is inside root; otherwise the error
+// wraps ErrOutsideRoot. Every read goes through os.Root, so replacing a file or
+// parent directory with an outside link during the call cannot redirect it.
+// Root itself may be reached through a symbolic link.
+func ReadFile(root, rel string) ([]byte, error) {
+	outside := fmt.Errorf("%w: %q", ErrOutsideRoot, filepath.ToSlash(rel))
+	if !filepath.IsLocal(rel) {
+		return nil, outside
+	}
+	dir, err := os.OpenRoot(root)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = dir.Close() }()
+
+	if data, err := dir.ReadFile(rel); err == nil {
+		return data, nil
+	}
+
+	// os.Root also refuses links that point back into root through an absolute
+	// path or a parent of root. Resolve those, then read the resolved path
+	// through os.Root, which still enforces containment.
+	realRoot, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return nil, err
+	}
+	target, err := filepath.EvalSymlinks(filepath.Join(root, rel))
+	if err != nil {
+		if _, statErr := dir.Lstat(rel); os.IsNotExist(statErr) {
+			return nil, statErr // rel itself is missing, not a broken link.
+		}
+		return nil, outside // The original error can name the outside target.
+	}
+	realRel, err := filepath.Rel(realRoot, target)
+	if err != nil || !filepath.IsLocal(realRel) {
+		return nil, outside
+	}
+	data, err := dir.ReadFile(realRel)
+	if err != nil {
+		// The resolved path had no links. ELOOP, or an os.Root refusal (which has
+		// no system error number), means that one appeared during the call. Other
+		// system errors are ordinary read failures.
+		var errno syscall.Errno
+		if !errors.As(err, &errno) || errno == syscall.ELOOP {
+			return nil, outside
+		}
+		return nil, err
+	}
+	return data, nil
+}
 
 // InspectResource resolves an ordinary local navigation target without reading
 // its content. A nil FileInfo means the target does not exist. Only regular

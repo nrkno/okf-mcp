@@ -16,12 +16,22 @@ func writeFile(t *testing.T, dir, name, content string) string {
 	return path
 }
 
+// parseFile parses a fixture written by writeFile.
+func parseFile(t *testing.T, path string) (Doc, bool, error) {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("parseFile: %v", err)
+	}
+	return ParseContent(path, data)
+}
+
 func TestParse_ValidAllFields(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	path := writeFile(t, dir, "doc.md", "---\ntype: guide\ntitle: My Title\ndescription: My description\ntags:\n  - alpha\n  - beta\n---\n# Body content here\n")
 
-	doc, ok, err := Parse(path)
+	doc, ok, err := parseFile(t, path)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -50,7 +60,7 @@ func TestParse_MissingTypeField(t *testing.T) {
 	dir := t.TempDir()
 	path := writeFile(t, dir, "doc.md", "---\ntitle: Some Title\ndescription: Some description\n---\n")
 
-	_, ok, err := Parse(path)
+	_, ok, err := parseFile(t, path)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -64,7 +74,7 @@ func TestParse_EmptyTypeField(t *testing.T) {
 	dir := t.TempDir()
 	path := writeFile(t, dir, "doc.md", "---\ntype: \"\"\ntitle: Some Title\ndescription: Some description\n---\n")
 
-	_, ok, err := Parse(path)
+	_, ok, err := parseFile(t, path)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -78,7 +88,7 @@ func TestParse_NoFrontmatterDelimiter(t *testing.T) {
 	dir := t.TempDir()
 	path := writeFile(t, dir, "doc.md", "# Just a heading\n\nNo frontmatter at all.\n")
 
-	_, ok, err := Parse(path)
+	_, ok, err := parseFile(t, path)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -93,7 +103,7 @@ func TestParse_ContentButNoOpeningDelimiter(t *testing.T) {
 	// File starts with content (not "---\n")
 	path := writeFile(t, dir, "doc.md", "type: guide\ntitle: My Title\n---\nbody\n")
 
-	_, ok, err := Parse(path)
+	_, ok, err := parseFile(t, path)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -107,7 +117,7 @@ func TestParse_MissingTitle(t *testing.T) {
 	dir := t.TempDir()
 	path := writeFile(t, dir, "doc.md", "---\ntype: guide\ndescription: Has description but no title\n---\n")
 
-	doc, ok, err := Parse(path)
+	doc, ok, err := parseFile(t, path)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -127,7 +137,7 @@ func TestParse_MissingDescription(t *testing.T) {
 	dir := t.TempDir()
 	path := writeFile(t, dir, "doc.md", "---\ntype: guide\ntitle: Has Title\n---\n")
 
-	doc, ok, err := Parse(path)
+	doc, ok, err := parseFile(t, path)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -147,7 +157,7 @@ func TestParse_MissingTags(t *testing.T) {
 	dir := t.TempDir()
 	path := writeFile(t, dir, "doc.md", "---\ntype: guide\ntitle: Some Title\ndescription: Some description\n---\n")
 
-	doc, ok, err := Parse(path)
+	doc, ok, err := parseFile(t, path)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -165,7 +175,7 @@ func TestParse_InvalidYAML(t *testing.T) {
 	// Invalid YAML: mismatched bracket
 	path := writeFile(t, dir, "doc.md", "---\ntype: guide\n  title: [invalid: yaml: {broken\n---\n")
 
-	_, ok, err := Parse(path)
+	_, ok, err := parseFile(t, path)
 	if err == nil {
 		t.Fatal("expected non-nil error for invalid YAML, got nil")
 	}
@@ -179,7 +189,7 @@ func TestParse_FilePathEqualsArgument(t *testing.T) {
 	dir := t.TempDir()
 	path := writeFile(t, dir, "myfile.md", "---\ntype: reference\ntitle: Title\ndescription: Desc\n---\n")
 
-	doc, ok, err := Parse(path)
+	doc, ok, err := parseFile(t, path)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -197,7 +207,7 @@ func TestParse_BodyAfterSecondDelimiterIgnored(t *testing.T) {
 	body := "---\ntype: tutorial\ntitle: Tutorial Title\ndescription: Tutorial description\ntags:\n  - go\n  - testing\n---\n# Body\ntype: should-not-be-parsed\ntitle: wrong title\n"
 	path := writeFile(t, dir, "doc.md", body)
 
-	doc, ok, err := Parse(path)
+	doc, ok, err := parseFile(t, path)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -218,17 +228,6 @@ func TestParse_BodyAfterSecondDelimiterIgnored(t *testing.T) {
 	}
 }
 
-func TestParse_NonExistentFile(t *testing.T) {
-	t.Parallel()
-	_, ok, err := Parse("/nonexistent/path/that/does/not/exist.md")
-	if err == nil {
-		t.Fatal("expected error for non-existent file, got nil")
-	}
-	if ok {
-		t.Fatal("expected ok=false for non-existent file, got true")
-	}
-}
-
 // ---------------------------------------------------------------------------
 // BodyOffset tests
 // ---------------------------------------------------------------------------
@@ -242,7 +241,7 @@ func TestParse_BodyOffset_WithBody(t *testing.T) {
 	raw := "---\ntype: guide\ntitle: T\ndescription: D\n---\n" + body
 	path := writeFile(t, dir, "doc.md", raw)
 
-	doc, ok, err := Parse(path)
+	doc, ok, err := parseFile(t, path)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -267,7 +266,7 @@ func TestParse_BodyOffset_NoBody(t *testing.T) {
 	raw := "---\ntype: guide\ntitle: T\ndescription: D\n---\n"
 	path := writeFile(t, dir, "doc.md", raw)
 
-	doc, ok, err := Parse(path)
+	doc, ok, err := parseFile(t, path)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -291,7 +290,7 @@ func TestParse_BodyOffset_NoFrontmatter(t *testing.T) {
 	dir := t.TempDir()
 	path := writeFile(t, dir, "doc.md", "# No frontmatter here\n")
 
-	_, ok, err := Parse(path)
+	_, ok, err := parseFile(t, path)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -326,7 +325,7 @@ func TestParse_NoPanicOnMalformedFile(t *testing.T) {
 						t.Errorf("Parse panicked: %v", r)
 					}
 				}()
-				Parse(path) //nolint:errcheck // panic-guard only
+				parseFile(t, path) //nolint:errcheck // panic-guard only
 			}()
 		})
 	}

@@ -100,7 +100,11 @@ func Load(path string) (*Profile, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read profile: %w", err)
 	}
+	return Parse(data)
+}
 
+// Parse applies the same tolerant rules as Load to profile bytes already read.
+func Parse(data []byte) (*Profile, error) {
 	var raw rawProfile
 	if err := yaml.Unmarshal(data, &raw); err != nil {
 		return nil, fmt.Errorf("parse profile: %w", err)
