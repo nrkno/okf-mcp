@@ -3,10 +3,18 @@ type: Log
 title: Documentation Change Log
 description: Chronological record of changes to the docs/ bundle for plattform-okf-mcp.
 tags: [changelog, log, okf, multi-bundle]
-timestamp: 2026-12-16T10:44:59Z
+timestamp: 2026-12-29T12:51:07Z
 ---
 
 # Directory Update Log
+
+## 2026-12-29
+
+**Update**: `docs/okf-authoring.md` — The portable skill now joins document references to code with [direct MCP calls](/docs/okf-authoring.md#use-for-independent-and-parallel-work) and no longer has agents submit generated JavaScript for execution. It limits what [repository content can decide](/docs/okf-authoring.md#trust-and-approval), asks for explicit approval before changing shared state, runs tests only on request, and pins the upstream v0.2 specification link.
+
+**Update**: `docs/okf-profile.md` — The [setup guide](/docs/okf-profile.md) states which steps an agent must propose for approval. The [CI example](/docs/okf-profile.md#check-declarations-and-behavior) now fails on unset variables, checks a pinned code-intel revision and asks for a separate reviewer for `bindings.json`. Updated the [profile format](/docs/okf-profile-format.md) restart guidance and the packaged references to match.
+
+**Update**: `docs/okf-standard.md` — Consumers must pass [external reference values](/docs/okf-standard.md#external-references) as structured arguments, never inside a shell command. The [MCP tools reference](/docs/tools.md#external_references) says the same.
 
 ## 2026-12-16
 

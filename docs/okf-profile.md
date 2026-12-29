@@ -3,12 +3,14 @@ type: Configuration
 title: Configuring an OKF Profile
 description: Create .okf-profile.yaml in your repository, configure okf-mcp in OpenCode, and verify document relationships, and combine profile constraints with code and test references.
 tags: [okf-profile, profile, configuration, yaml, relationships, invariants, opencode]
-timestamp: 2026-12-07T20:23:41Z
+timestamp: 2026-12-29T12:51:07Z
 ---
 
 # Configuring an OKF profile
 
 `.okf-profile.yaml` configures your repository's relationship vocabulary and graph checks. It maps Markdown headings to relationship names, restricts document types on each side of a link, and defines relationship-count constraints. Put it in the repository being indexed, not in an agent prompt or OpenCode's configuration directory. For all fields and defaults, see [OKF Profile Format](/docs/okf-profile-format.md).
+
+**If an agent is doing this setup for you,** it should propose each change to host configuration, installed binaries, server state, CI or repository checks, `.gitignore`, the checked-out revision or commits, and apply it only after you explicitly approve. That includes the policy and bindings files below. It should run tests and helper scripts only when you ask for execution.
 
 ## 1. Configure the harness
 
@@ -35,7 +37,7 @@ OpenCode resolves `cwd` from the workspace; this becomes the server's scan root.
 
 Explicit `--profile` is useful during setup: an unreadable/invalid profile fails startup with exit code **2**, instead of falling back. To use automatic discovery, remove `"--profile", ".okf-profile.yaml"` from `command`. The server discovers `.okf-profile.yaml` at the scan root. An invalid discovered profile warns on stderr and falls back to the default; missing profiles also use the default, where links are `untyped` and no profile constraints run.
 
-Check stderr for `loaded profile`, `loaded discovered profile`, or `using default profile`. One startup-selected profile applies to the entire corpus, including nested bundles. Restart/reconnect after editing it; document graph rebuilds do not reload the profile. Add `--enable-hidden` for documents under directories such as `.opencode/`; it controls traversal, not profile activation. VCS internals remain skipped.
+Check stderr for `loaded profile`, `loaded discovered profile`, or `using default profile`. One startup-selected profile applies to the entire corpus, including nested bundles. Restart/reconnect after editing it; document graph rebuilds do not reload the profile. Add `--enable-hidden` for documents under directories such as `.opencode/`; it controls traversal, not profile activation, and widens what the server can return to an agent. VCS internals remain skipped.
 
 ## Combine document relationships with code and test references
 
@@ -159,7 +161,7 @@ class ParserTest(unittest.TestCase):
 
 **Local development check.** Run `python -m unittest discover -s tests -p test_parser.py` from the repository root. A pass describes what this Python environment executed. A clean Git status can coexist with ignored, timestamp-valid Python bytecode from another implementation. Use the qualifier below when attributing a result to a commit.
 
-**Revision-bound CI checks.** Save the following independently reviewed allowlist as `bindings.json` in the repository root. The document's file-level `verified_by` declaration and the matching binding both omit `symbol`. The binding selects the exact case that CI may execute.
+**Revision-bound CI checks.** Save the following reviewed allowlist as `bindings.json` in the repository root. `bindings.json` is part of the same revision it authorizes, so one commit can change a test and its approval together. Give the file a separate required reviewer. Even then it records a review decision, not independent proof. The document's file-level `verified_by` declaration and the matching binding both omit `symbol`. The binding selects the exact case that CI may execute.
 
 ```json
 {
@@ -172,12 +174,17 @@ class ParserTest(unittest.TestCase):
 }
 ```
 
-Commit the profile, documents, implementation, test package, policy and bindings. Use the clean target repository root as the working directory. Install compatible `okf-mcp` and `code-intel-mcp` binaries on `PATH`, with Node.js, Git and Python 3 available. Set `CODE_INTEL` to the absolute path of the code-intel source checkout providing the two scripts. Run trusted tests in a disposable CI job with pinned dependencies. Select the commit once for both checks:
+Commit the profile, documents, implementation, test package, policy and bindings. Use the clean target repository root as the working directory. Install `okf-mcp` and `code-intel-mcp` binaries pinned to versions you have reviewed on `PATH`, with Node.js, Git and Python 3 available. Set `CODE_INTEL` to the absolute path of the code-intel source checkout providing the two scripts. Run trusted tests in a disposable CI job with pinned dependencies. Select the commit once for both checks:
 
 ```sh
-set -e
+set -eu
+CODE_INTEL_REVISION='<reviewed full commit SHA of the code-intel checkout>'
 REVISION="$(git rev-parse HEAD)"
 BINDINGS=bindings.json
+
+test "$(git -C "$CODE_INTEL" rev-parse HEAD)" = "$CODE_INTEL_REVISION"
+CODE_INTEL_CHANGES="$(git -C "$CODE_INTEL" status --porcelain)"
+test -z "$CODE_INTEL_CHANGES"
 
 node "$CODE_INTEL/integrations/okf/verify.mjs" \
   --revision "$REVISION" --path docs --policy policy.json
@@ -186,7 +193,7 @@ python3 -I -B "$CODE_INTEL/integrations/okf/qualify_unittest.py" \
   --revision "$REVISION" --path docs --bindings "$BINDINGS"
 ```
 
-This shell block stops at the first failing check. To collect both reports in CI, run the commands as separate checks against the same expected commit SHA and preserve each JSON result and exit status.
+This shell block stops at the first failing check, at an unset variable, and when the code-intel checkout is modified, cannot be inspected or differs from the pinned revision. Replace the placeholder with a commit you have reviewed. To collect both reports in CI, run the commands as separate checks against the same expected commit SHA and preserve each JSON result and exit status.
 
 | Exit | Structural verifier (`verify.mjs`) | Behavioral qualifier (`qualify_unittest.py`) |
 |---|---|---|

@@ -3,7 +3,7 @@ type: Configuration
 title: OKF Profile Format
 description: Complete reference for the .okf-profile.yaml relationship profile used by okf-mcp to classify Markdown links into typed graph edges and enforce graph integrity invariants.
 tags: [profile, okf, yaml, schema, graph, relationships, invariants]
-timestamp: 2026-12-07T14:47:50Z
+timestamp: 2026-12-29T12:45:07Z
 ---
 
 # OKF Profile Format
@@ -230,7 +230,7 @@ The MCP server resolves its navigation profile at startup in this order:
 
 Profile selection is always logged to stderr.
 
-The scan root is the server process working directory. Explicit relative paths resolve from that directory. One startup-selected profile applies across all scanned bundles; nested bundle profiles are not independently discovered. Restart/reconnect the server after changing the profile before using navigation tools; their graph rebuilds do not reload it. Validation rereads the selected profile and applies strict checks on every call, including when navigation fell back after an invalid discovered profile.
+The scan root is the server process working directory. Explicit relative paths resolve from that directory. One startup-selected profile applies across all scanned bundles; nested bundle profiles are not independently discovered. Navigation tools need a server restart/reconnect to use a changed profile; their graph rebuilds do not reload it. An agent asks the user to approve the restart. Validation rereads the selected profile and applies strict checks on every call, including when navigation fell back after an invalid discovered profile.
 
 `graph_integrity` evaluates type and cardinality constraints; its `profile_violations` filter includes cardinality findings. Select `untyped_references` separately to inspect unclassified concept links, or omit `checks` to run all graph diagnostics. Current `validate_doc` defaults to `type: all` and supports focused `doc`, `profile` and `graph` selections using the shared strict checker; `docs` is an accepted alias for `doc`. A loaded profile supplies canonical document types. Single-file `file_path` and additional `known_types` restrictions require explicit doc/docs selection. `type: all` combines conformance and graph checks and reports `isError` on blocking findings. Check installed tool schemas and CLI capabilities: older versions exposed only conformance through `validate_doc` and `--validate`.
 

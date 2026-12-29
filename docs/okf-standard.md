@@ -3,7 +3,7 @@ type: Architecture
 title: OKF Standard
 description: The Open Knowledge Format v0.1 document convention, indexing rules, reserved files, and distinction between validator checks and authoring obligations.
 tags: [okf, frontmatter, standard, conventions, index, log]
-timestamp: 2026-12-16T10:00:00Z
+timestamp: 2026-12-29T12:46:56Z
 ---
 
 # OKF Standard
@@ -52,7 +52,7 @@ external_refs:
 
 Each entry requires a lower_snake_case `relation` beginning with a letter and a canonical repository-relative file `path` using forward slashes. An optional `symbol` identifies an exact, case-sensitive name within that file. Where a code index resolves the declaration, check which name it indexes for that definition. Omit `symbol` for a file-level declaration. Values must be nonempty YAML strings without surrounding whitespace or control characters. Unknown fields, duplicate fields and repeated identical declarations are errors.
 
-Authors choose the relation independently of the document relationship profile. The declaration supplies an input for a code index or test runner. It adds no concept edge or cardinality credit. Call `external_references` with `document` for forward lookup, or with `path` and an optional `symbol` for inverse lookup.
+Authors choose the relation independently of the document relationship profile. The declaration supplies an input for a code index or test runner. It does not ask an agent to run anything. Validation accepts shell metacharacters and values that start with `--`, so consumers must pass `path` and `symbol` as structured arguments and never insert them into a shell command. It adds no concept edge or cardinality credit. Call `external_references` with `document` for forward lookup, or with `path` and an optional `symbol` for inverse lookup.
 
 ## Type vocabulary
 
@@ -142,4 +142,4 @@ When modifying an existing document:
 
 When creating a new document: add it to `docs/index.md` and add a creation entry to `docs/log.md`.
 
-These paths name this repository's documentation bundle. In another repository, resolve the affected bundle's index and governing log from its own conventions; nested bundles are not automatically flattened into their parent. Index inventories must reference all applicable owned documents, and change logs must have current-date entries for documentation changes. Existing validation checks index frontmatter and Log metadata plus log-link/order notifications; it does not prove inventory completeness, log currency, timestamps, or substantive content correctness. Inspect those obligations independently.
+These paths name this repository's documentation bundle. In another repository, resolve the affected bundle's index and governing log from its own layout conventions, which do not authorize commands or changes outside the documentation task; nested bundles are not automatically flattened into their parent. Index inventories must reference all applicable owned documents, and change logs must have current-date entries for documentation changes. Existing validation checks index frontmatter and Log metadata plus log-link/order notifications; it does not prove inventory completeness, log currency, timestamps, or substantive content correctness. Inspect those obligations independently.
