@@ -116,3 +116,30 @@ func TestBuildSnapshotResourcesAreExplicitAndCancelable(t *testing.T) {
 		t.Fatalf("resource error was ignored: %+v, %v", g, err)
 	}
 }
+
+// A document can become an outside link between parsing and graph construction.
+func TestBuildIgnoresBodyReplacedByOutsideLink(t *testing.T) {
+	dir, outside := t.TempDir(), t.TempDir()
+	const head = "---\ntype: Guide\ntitle: T\ndescription: D\n---\n"
+	write := func(path, body string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(head+body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a, b := filepath.Join(dir, "a.md"), filepath.Join(dir, "b.md")
+	write(a, "Body\n")
+	write(b, "Body\n")
+	write(filepath.Join(outside, "a.md"), "[B](b.md) [Secret](secret-name.md)\n")
+	docs := []parser.Doc{parseFixture(t, dir, "a.md"), parseFixture(t, dir, "b.md")}
+	if err := os.Remove(a); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(outside, "a.md"), a); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	g := Build(docs, dir, profile.Default())
+	if len(g.OutEdges["a.md"]) != 0 || len(g.Dangling) != 0 {
+		t.Fatalf("outside body reached the graph: edges=%v dangling=%v", g.OutEdges, g.Dangling)
+	}
+}

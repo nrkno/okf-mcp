@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -269,10 +270,12 @@ func getDocHandler(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToolRes
 		), nil
 	}
 
-	// I-2: live read from disk. filepath.Join(idx.Dir(), doc.FilePath) resolves
-	// correctly regardless of the process cwd at call time.
-	absPath := filepath.Join(idx.Dir(), doc.FilePath)
-	content, err := os.ReadFile(absPath)
+	// I-2: live read from disk, confined to the scan root (I-32) in case the
+	// file became an outside link after indexing.
+	content, err := scanner.ReadFile(idx.Dir(), doc.FilePath)
+	if errors.Is(err, scanner.ErrOutsideRoot) {
+		return mcp.NewToolResultError("document found but " + err.Error()), nil
+	}
 	if err != nil {
 		return mcp.NewToolResultError(
 			"document found but file no longer exists: " + doc.FilePath,
@@ -387,13 +390,13 @@ func getLogHandler(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToolRes
 		return marshalLogResult(nil, "no log.md found")
 	}
 
-	// I-2: live read each log.md from disk. Strip frontmatter, parse, and
-	// tag every entry with its source log.md's relative path.
+	// I-2, I-32: live read each log.md from inside the scan root. Strip
+	// frontmatter, parse, and tag every entry with its source log.md's
+	// relative path.
 	var entries []logEntryJSON
 	note := ""
 	for _, rel := range logFiles {
-		absPath := filepath.Join(idx.Dir(), rel)
-		data, err := os.ReadFile(absPath)
+		data, err := scanner.ReadFile(idx.Dir(), rel)
 		if err != nil {
 			return marshalLogResult(nil, fmt.Sprintf("failed to read %s: %v", rel, err))
 		}
@@ -992,8 +995,14 @@ func loadProfile(scanRoot, explicitPath string) (*profile.Profile, profileSource
 	}
 
 	discovered := filepath.Join(scanRoot, ".okf-profile.yaml")
-	if _, err := os.Stat(discovered); err == nil {
-		prof, err := profile.Load(discovered)
+	// A discovered profile is repository content, so it must stay inside the scan
+	// root (I-32). An explicit --profile is operator configuration and may not be.
+	data, err := scanner.ReadFile(scanRoot, ".okf-profile.yaml")
+	if !os.IsNotExist(err) {
+		var prof *profile.Profile
+		if err == nil {
+			prof, err = profile.Parse(data)
+		}
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "okf-mcp: WARN: discovered profile %q is invalid: %v; using default profile\n", discovered, err)
 			return profile.Default(), profileSource{Kind: "default"}, nil

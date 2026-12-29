@@ -22,15 +22,15 @@ Rendering is an export, not validation: successful output exits 0 even for empty
 
 | Package            | Role                                                                                                                                       |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `internal/scanner` | `ScanAll(dir, opts)` — walks `*.md` recursively, applies skip rules (hidden dirs per `ScanOptions.EnableHidden`, non-`.md` files); returns indexable and reserved file paths   |
-| `internal/parser`  | `Parse(path)` — extracts YAML frontmatter into `Doc` struct; `DetectFrontmatter` is the single source of truth (I-15)                    |
+| `internal/scanner` | `ScanAll(dir, opts)` — walks `*.md` recursively, applies skip rules (hidden dirs per `ScanOptions.EnableHidden`, non-`.md` files); returns indexable and reserved file paths; `ReadFile(root, rel)` — symlink-aware read confined to the scan root (I-32)   |
+| `internal/parser`  | `ParseContent(path, data)` — extracts YAML frontmatter into `Doc` struct without reading files; `DetectFrontmatter` is the single source of truth (I-15)                    |
 | `internal/index`   | `Index.Rebuild()` — calls scanner+parser, stores relative paths, computes the `Bundle` field per doc/reserved file (I-17), builds the graph projection, mutex-guarded; `Docs()` + `Tags()` + `Reserved()` + `Tree()` + `Graph()` for reads  |
 | `internal/matcher` | `Score()` + `FindBest()` — weighted token scoring (title 3×, tags 2×, description 1×); AND/OR tag filter                                  |
 | `internal/validator` | `ValidateDoc()`, `ValidateReserved()`, `ValidateBundle()` — frontmatter conformance checks (E0–E3, W1–W4, N1)                           |
 | `internal/logparser` | `Parse(body)` — parses log.md body into structured `LogEntry` slices (date, action, target, detail)                                     |
 | `internal/graph`   | `Build()` — builds the directed graph projection from parsed docs and a profile; concept/relationship/trace/search/integrity/coverage/context queries |
 | `internal/linkextract` | `Extract(body, docDir, corpusRoot)` — parses Markdown AST with goldmark, extracts links, resolves targets, enforces corpus-root containment (I-30) |
-| `internal/profile` | `Load(path)`/`Default()` for MCP; `LoadStrict(path)`/`ParseStrict(data)` for blocking CLI schema, vocabulary and rule-reference checks; shared relationship classification |
+| `internal/profile` | `Load(path)`/`Parse(data)`/`Default()` for MCP; `LoadStrict(path)`/`ParseStrict(data)` for blocking CLI schema, vocabulary and rule-reference checks; shared relationship classification |
 | `internal/checker` | `Run(ctx, opts)` — blocking validation reports; `CaptureGraph(ctx, opts)` — captured graph and file inventories without conformance/invariant checks; both reuse input, scope and resource consistency helpers |
 | `internal/render` | `Render(ctx, graph, opts)` — deterministic Mermaid/text/DOT/JSON/HTML output; canonical selection, aggregate display views, offline exploration and separate dangling/omission diagnostics |
 
@@ -43,7 +43,7 @@ Tool handlers (`listTagsHandler`, `listDocsHandler`, `getDocHandler`, `validateD
 Every change must preserve these. When a change would break one, stop and escalate.
 
 - **I-1**: Every `file_path` in tool responses is relative to cwd (enforced in `Index.Rebuild` via `filepath.Rel`)
-- **I-2**: `get_doc` and `get_log` content is live-read from disk (`os.ReadFile` in handlers, not cached in `Rebuild`)
+- **I-2**: `get_doc` and `get_log` content is live-read from disk (`scanner.ReadFile` in handlers, confined to the scan root per I-32; not cached in `Rebuild`)
 - **I-3**: Files missing the `type` field are silently skipped — never indexed
 - **I-4**: `index.md` and `log.md` are never indexed (scanner basename skip-list); surfaced via `Reserved()` (I-8)
 - **I-5**: Hidden directories (names starting with `.`) are skipped by default; `--enable-hidden` opts in to traversing them, except VCS internals (`.git`, `.hg`, `.svn`) which are always skipped
@@ -73,6 +73,7 @@ Every change must preserve these. When a change would break one, stop and escala
 - **I-29**: Every unresolvable link is recorded with: source file path, raw link target string, and the heading context under which it was found.
 - **I-30**: Every resolved Markdown path in the graph MUST remain inside the configured OKF scan root. Path traversal inputs such as `../../../../etc/passwd` MUST NOT escape the corpus root during link resolution, graph inspection, or any query operation. A link whose resolved path falls outside the scan root is silently dropped — not returned by the extractor, not recorded as a graph node, edge, or dangling reference.
 - **I-31**: No two relationship definitions in a loaded profile MAY share the same normalized heading alias. If two relationships claim the same alias, `profile.Load()` rejects the profile with a descriptive error naming the conflicting alias and the two relationship definitions involved.
+- **I-32**: Navigation MUST NOT index or return content whose real location is outside the scan root. Document, reserved-file and discovered-profile reads go through `scanner.ReadFile`, including live reads after indexing. A symlink whose real target is inside the root is followed; one that points outside, or cannot be resolved, is omitted with a stderr warning that names only the link. An explicit `--profile` is operator configuration and may be outside the root.
 
 ---
 
@@ -177,7 +178,7 @@ These docs are served by the `okf-mcp` server itself when running in this repo �
 
 | Document                | Content                                                               |
 | ----------------------- | --------------------------------------------------------------------- |
-| `docs/architecture.md`  | Package responsibilities, invariants I-1→I-31, scoring model, graph projection data model          |
+| `docs/architecture.md`  | Package responsibilities, invariants I-1→I-32, scoring model, graph projection data model          |
 | `docs/tools.md`         | `list_tags`, `list_docs`, `get_doc`, `validate_doc`, `get_index`, `get_log`, `graph_concept`, `graph_relationships`, `graph_trace`, `graph_search`, `graph_integrity`, `graph_coverage`, `graph_context`, `external_references` — params, response shapes, errors |
 | `docs/configuration.md` | MCP client setup, permission strings for all fourteen tools, `--profile` flag, opencode/Claude examples |
 | `docs/okf-standard.md`  | OKF frontmatter schema, type vocabulary, conventions                  |

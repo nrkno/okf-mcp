@@ -388,7 +388,7 @@ func TestValidateBundle_InvalidDocInBundle(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, dir, "index.md", "# Index\n")
 	// Doc with frontmatter but no title/description/tags — goes through the
-	// index (parser.Parse keeps it) but produces warnings from ValidateDoc.
+	// index (parser.ParseContent keeps it) but produces warnings from ValidateDoc.
 	writeFile(t, dir, "minimal.md", "---\ntype: guide\n---\n")
 	idx := index.New(dir, scanner.ScanOptions{}, profile.Default())
 	result := ValidateBundle(idx)

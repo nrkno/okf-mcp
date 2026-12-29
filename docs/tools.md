@@ -3,7 +3,7 @@ type: API Reference
 title: MCP Tools Reference
 description: Complete reference for the fourteen MCP tools exposed by okf-mcp — list_tags, list_docs, get_doc, validate_doc, get_index, get_log, external_references, and the graph tools (graph_concept, graph_relationships, graph_trace, graph_search, graph_integrity, graph_coverage, graph_context) — including parameters, response shapes, scoring, multi-bundle behavior, and error codes.
 tags: [api, tools, list-tags, list-docs, get-doc, validate-doc, get-index, get-log, graph-concept, graph-relationships, graph-trace, graph-search, graph-integrity, graph-coverage, graph-context, external-references, mcp, scoring, match, multi-bundle, bundle, graph]
-timestamp: 2026-12-29T12:46:56Z
+timestamp: 2026-12-29T13:08:36Z
 external_refs:
   - relation: implemented_by
     path: cmd/okf-mcp/external_references.go
@@ -151,6 +151,7 @@ When `get_doc` cannot satisfy the request, it returns a tool result with `IsErro
 | No OKF-conformant docs found in cwd | `index is empty: no OKF-conformant markdown docs found in cwd` |
 | Docs exist but none matched topic/tags | `no document matched topic "<topic>" with tags [<tags>]` |
 | `match` param is not `"and"` or `"or"` | `invalid match value "<value>": must be "and" or "or"` |
+| The matched file became a link outside the scan root after indexing | `document found but path does not resolve inside the scan root: "<file_path>"` |
 | `tags` sent as a scalar string | `"tags" must be an array of strings, not a scalar value` |
 
 ### Usage pattern
@@ -348,6 +349,7 @@ When no `log.md` is found or one is malformed, `get_log` never silently returns 
 | Situation | Response |
 |-----------|----------|
 | No log.md found in any bundle | `{"entries": [], "note": "no log.md found"}` |
+| Every log.md is a [link outside the scan root](/docs/configuration.md#symbolic-links) | Same as no log.md found; stderr names each skipped link |
 | log.md has malformed entries | Parsed entries returned with `"note": "log.md has malformed entries"` |
 
 ### Usage pattern

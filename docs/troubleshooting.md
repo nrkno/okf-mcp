@@ -3,7 +3,7 @@ type: Playbook
 title: Troubleshooting
 description: Common issues and solutions for okf-mcp — empty index, document not found, frontmatter warnings, permission errors, wrong directory, and missing binary.
 tags: [troubleshooting, faq, debugging, errors, setup]
-timestamp: 2026-07-16T00:00:00Z
+timestamp: 2026-12-29T13:08:36Z
 ---
 
 # Troubleshooting
@@ -73,7 +73,7 @@ Common reasons:
 
 - The topic tokens do not appear in any document's title, tags, or description.
 - You passed a tag filter (`tags` parameter) and no documents carry all the specified tags (with the default `match=and` mode).
-- The document exists but was skipped during indexing (missing `type:` field, reserved filename, etc.).
+- The document exists but was skipped during indexing (missing `type:` field, reserved filename, a [symlink to a file outside the scan root](/docs/configuration.md#symbolic-links), etc.).
 
 **Fix:**
 

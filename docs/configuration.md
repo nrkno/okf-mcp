@@ -3,7 +3,7 @@ type: Configuration
 title: Configuration
 description: How to register okf-mcp in MCP hosts and configure repository profiles, CLI flags, working directories, graph validation and graph rendering.
 tags: [configuration, mcp, opencode, claude, permissions, client-setup, multi-bundle, hidden, okf-profile]
-timestamp: 2026-12-07T11:39:21Z
+timestamp: 2026-12-29T13:08:36Z
 ---
 
 # Configuration
@@ -13,6 +13,23 @@ timestamp: 2026-12-07T11:39:21Z
 The process working directory becomes the scan root. Run the binary from the repository root you want to index, or set that directory in the host configuration.
 
 Create `.okf-profile.yaml` at that root to configure relationship classification and graph integrity checks. See [Configuring an OKF Profile](/docs/okf-profile.md) for complete examples and OpenCode V2 setup, and [OKF Profile Format](/docs/okf-profile-format.md) for fields and defaults.
+
+### Symbolic links
+
+MCP navigation follows a symlinked Markdown file, `index.md` or `log.md` only when its real location is inside the scan root. This applies to relative and absolute links. A link to a file outside the root, or a broken link, is left out of every navigation tool, and stderr names the link without its target:
+
+```
+okf-mcp: WARN: skipping /path/to/repo/docs/link.md: path does not resolve inside the scan root: "docs/link.md"
+```
+
+To serve such a document, copy it into the repository or start the server from a directory that contains both locations. Symlinked directories are not traversed. Validation, rendering and `external_references` are stricter: they reject every Markdown symlink in scope, including links that stay inside the root.
+
+These limits remain:
+
+- **Symlinked working directory:** if the working directory path itself ends in a symlink and the server sees that path, for example through `PWD`, it can index nothing. Start it from the real directory. A symlink higher up the path works.
+- **Links into excluded directories:** a link whose target is inside the root is served even if the target is in a directory that the scan skips, such as `.git`, a hidden directory or `node_modules`, or matches `.okfignore`. Exclusions apply to the link's own path.
+- **Hard links and bind mounts:** these look like ordinary files and directories, so content they bring in from outside the root is not detected.
+- **Named pipes:** a named pipe with a `.md` name inside the root blocks navigation calls until something writes to it, and the blocked server may ignore a normal termination signal. Remove it or exclude it with `.okfignore`.
 
 ## CLI flags
 
@@ -182,7 +199,7 @@ Loads an OKF relationship profile YAML file that defines typed relationships bet
 2. Auto-discovered `.okf-profile.yaml` in the scan root (current working directory).
 3. The built-in default (empty) profile, which classifies every link as `"untyped"`.
 
-For the MCP server, if `--profile` points to a missing or invalid file, the process exits with code `2`. If an auto-discovered `.okf-profile.yaml` is invalid, a warning is logged to stderr and the server falls back to the default profile so it can still start.
+For the MCP server, if `--profile` points to a missing or invalid file, the process exits with code `2`. If an auto-discovered `.okf-profile.yaml` is invalid, a warning is logged to stderr and the server falls back to the default profile so it can still start. A discovered profile that links outside the scan root is treated the same way; pass its path with `--profile` to use a shared profile.
 
 CLI validation and MCP `validate_doc` use strict loading. A profile is required only for profile-only checks, an explicit path or a profile-required invocation. Other modes permit an absent automatically discovered profile and disclose unchecked vocabulary/profile rules. Invalid schema, identifiers and rule references are violations; file access failures mean validation could not complete. Validation never substitutes the empty default after a malformed profile. A loaded profile supplies canonical `concept_types`; MCP `known_types` can further restrict validation selected with explicit `type: doc` or its `docs` alias. Server startup/navigation retains the tolerant behavior above.
 
