@@ -3,7 +3,7 @@ type: API Reference
 title: MCP Tools Reference
 description: Complete reference for the fourteen MCP tools exposed by okf-mcp — list_tags, list_docs, get_doc, validate_doc, get_index, get_log, external_references, and the graph tools (graph_concept, graph_relationships, graph_trace, graph_search, graph_integrity, graph_coverage, graph_context) — including parameters, response shapes, scoring, multi-bundle behavior, and error codes.
 tags: [api, tools, list-tags, list-docs, get-doc, validate-doc, get-index, get-log, graph-concept, graph-relationships, graph-trace, graph-search, graph-integrity, graph-coverage, graph-context, external-references, mcp, scoring, match, multi-bundle, bundle, graph]
-timestamp: 2026-12-07T11:39:21Z
+timestamp: 2026-12-29T12:46:56Z
 external_refs:
   - relation: implemented_by
     path: cmd/okf-mcp/external_references.go
@@ -389,7 +389,7 @@ All arguments are optional. Filters use exact, case-sensitive matches and combin
 
 The structured result and its JSON text equivalent contain `references` and `input_sha256`. Each record has `document`, `relation`, `path` and the optional `symbol`. Results sort by those fields in that order. A successful lookup with no matches returns an empty array. The digest fingerprints the captured documentation and graph inputs. A failed capture returns a tool error.
 
-A caller can fetch declarations once, batch-resolve their paths and symbols in a code index for the same checkout, and run the corresponding tests. A declaration records the author’s intent. Resolving the symbol supplies evidence of its existence, and a passing test supplies evidence about the assertions it exercised. These records make no contribution to concept edges or profile cardinality.
+A caller can fetch declarations once, batch-resolve their paths and symbols in a code index for the same checkout, and, when the user asks for execution, run the corresponding tests. Pass declared values as structured arguments and never insert them into a shell command: validation accepts shell metacharacters and values that start with `--`. A declaration records the author’s intent. Resolving the symbol supplies evidence of its existence, and a passing test supplies evidence about the assertions it exercised. These records make no contribution to concept edges or profile cardinality.
 
 ## `graph_concept`
 
